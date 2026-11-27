@@ -9,13 +9,13 @@ def validate_collection(collection, expected_metadata: dict) -> None:
                             f"stored {metadata.get(field, '<missing>')!r}"
                         )
 
-def search_chroma(query: str, model, collection, top_k=3):
+def search_chroma(query: str, model, collection, top_k=3, query_prefix = 'Represent this sentence for searching relevant passages: '):
     if len(query.strip()) < 1:
             raise ValueError("Query must not be blank")
     if top_k < 1:
         raise ValueError("top_k must be at least 1")
     
-    q_embeddings = model.encode(['Represent this sentence for searching relevant passages: '
+    q_embeddings = model.encode([query_prefix
                                 + query])
     hits = collection.query(
             query_embeddings=q_embeddings,
