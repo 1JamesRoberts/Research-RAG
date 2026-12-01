@@ -56,6 +56,8 @@ After running the baseline, open `02_overlap+hybrid search experiment.ipynb` in 
 
 The experiment creates a separate Chroma collection, `overlap_150_30`, and builds BM25 over the same 254 chunks. It runs the 11 questions in `experiment/test_benchmark.py`. A hit requires one of the top three chunks to match the labeled paper and PDF page and contain the full evidence word range.
 
+The notebook saves the BM25 index and its ordered `chunk_ids.json` together under `data/bm25/bm25_overlap_150_30/`. BM25 and hybrid search can reuse those files and fetch passages from the existing Chroma collection without extracting the PDFs or rebuilding the chunk list. Rebuild the saved index and ID list together when the corpus, chunking, or tokenizer changes.
+
 | Retrieval method | Full evidence hits at 3 |
 | --- | ---: |
 | Dense without overlap (224 chunks) | 5/11 |
