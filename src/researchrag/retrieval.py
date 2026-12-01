@@ -32,4 +32,19 @@ def search_chroma(query: str, model, collection, top_k=3, query_prefix = 'Repres
                     "end_word": hits['metadatas'][0][i]['end_word']
                 }} 
             for i in range(len(hits["ids"][0]))]
-        
+
+def rrf(rankings: list, k:int = 60) -> list:
+    hybrid_scores = {}
+    for ranking in rankings:
+        seen = set()
+
+        for rank, chunk_id in enumerate(ranking, start=1):
+            if chunk_id not in hybrid_scores:
+                hybrid_scores[chunk_id] = 1/(k+rank)
+                seen.add(chunk_id)
+            else:
+                if chunk_id not in seen:
+                    hybrid_scores[chunk_id] += 1/(k+rank)
+                    seen.add(chunk_id)
+    hybrid_score_list = [(chunk_id, hybrid_scores[chunk_id]) for chunk_id in hybrid_scores]
+    return sorted(hybrid_score_list, key= lambda chunk: (-chunk[1], chunk[0]))
