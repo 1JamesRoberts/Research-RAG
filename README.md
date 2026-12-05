@@ -67,12 +67,24 @@ The notebook saves the BM25 index and its ordered `chunk_ids.json` together unde
 
 Hybrid used up to 10 candidates per retriever, RRF `k=60`, and a final cutoff of 3. BM25 and hybrid both missed `dev-10` at that cutoff. Its evidence ranked 7th in BM25 and 12th after fusion. These are development results. Five questions were chosen to test chunk boundaries, and no held-out evaluation has been run.
 
+## Run the standalone benchmark
+
+Once the notebooks have saved the overlap Chroma collection and BM25 index, run this from the project root:
+
+```bash
+uv run python experiment/run_benchmark.py
+```
+
+The script loads the saved indexes and reports per-question results and full evidence hits at 3. The expected totals are dense 8/11, BM25 10/11, and hybrid 10/11.
+
 ## Project layout
 
 ```text
+src/researchrag/ingest.py                 # PDF page extraction and chunking
 src/researchrag/retrieval.py              # Shared search and collection validation
 experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
+experiment/run_benchmark.py               # Standalone retrieval benchmark
 experiment/test_benchmark.py              # Development questions and evidence spans
 data/                                   # Local PDFs and Chroma index (ignored)
 ```

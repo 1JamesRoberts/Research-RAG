@@ -209,3 +209,18 @@ benchmark = [
         ]
     }
 ]
+
+
+def has_full_evidence(hits, case):
+    for hit in hits:
+        metadata = hit["metadata"]
+        if metadata["paper_id"] != case["paper_id"]:
+            continue
+        if any(
+            metadata["page"] == span["page"]
+            and metadata["start_word"] <= span["start_word"]
+            and metadata["end_word"] >= span["end_word"]
+            for span in case["evidence_spans"]
+        ):
+            return True
+    return False
