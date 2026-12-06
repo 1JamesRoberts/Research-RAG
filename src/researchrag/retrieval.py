@@ -4,7 +4,7 @@ from sentence_transformers import SentenceTransformer
 from sentence_transformers import CrossEncoder
 from chromadb.api.models.Collection import Collection
 
-def validate_collection(collection, expected_metadata: dict) -> None:
+def validate_collection(collection: Collection, expected_metadata: dict) -> None:
     metadata = collection.metadata or {}
   
     for field in expected_metadata:

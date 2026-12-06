@@ -67,7 +67,7 @@ Once the notebooks have saved the overlap Chroma collection and BM25 index, run 
 uv run python experiment/run_benchmark.py
 ```
 
-The script loads the saved indexes and reports per-question results and totals. All four methods use the same 254 overlap chunks and evaluation cutoff (`EVAL_K = 3`). Hybrid takes up to 10 candidates each from dense retrieval and BM25, then fuses their rankings with RRF (`k=60`). The benchmark keeps up to 20 unique fused candidates (`HYBRID_POOL_K = 20`), evaluates the first three as the hybrid baseline, and scores the full pool with MiniLM before taking the reranked top three. Both cutoff settings are in [experiment/config.py](experiment/config.py).
+The script loads the saved indexes, prints per-question results once during warm-up, and reports one overall quality summary followed by latency percentiles. All four methods use the same 254 overlap chunks and evaluation cutoff (`EVAL_K = 3`). Hybrid takes up to 10 candidates each from dense retrieval and BM25, then fuses their rankings with RRF (`k=60`). The benchmark keeps up to 20 unique fused candidates (`HYBRID_POOL_K = 20`), evaluates the first three as the hybrid baseline, and scores the full pool with MiniLM before taking the reranked top three. Both cutoff settings are in [experiment/config.py](experiment/config.py).
 
 | Retrieval method | Full evidence hits at 3 |
 | --- | ---: |
@@ -76,7 +76,28 @@ The script loads the saved indexes and reports per-question results and totals. 
 | Hybrid RRF | 10/11 |
 | Hybrid RRF + MiniLM reranking | 11/11 |
 
-For `dev-10`, either PDF page 18 or 19 supplies the evidence. The page 19 passage ranked 7th after fusion and 1st after reranking. The page 18 passage moved from 12th to 2nd. Reranking preserved all 10 existing hybrid hits. In the earlier notebook comparison, dense retrieval without overlap (224 chunks) scored 5/11. These results cover 11 development questions, including five chosen to test chunk boundaries. Held-out evaluation and latency measurements are pending.
+For `dev-10`, either PDF page 18 or 19 supplies the evidence. The page 19 passage ranked 7th after fusion and 1st after reranking. The page 18 passage moved from 12th to 2nd. Reranking preserved all 10 existing hybrid hits. In the earlier notebook comparison, dense retrieval without overlap (224 chunks) scored 5/11. These results cover 11 development questions, including five chosen to test chunk boundaries.
+
+### Held-out pilot
+
+Run the five new questions, labeled directly from the same two PDFs, with the same retrieval settings:
+
+```bash
+uv run python experiment/run_benchmark.py --split held-out
+```
+
+Dense, BM25, hybrid, and hybrid with reranking each scored 4/5 full-evidence hits at 3. All four missed `held-out-05`, which asks about the sequence lengths and motivation in Nemotron 3 Super's long-context training. Each latency category has 25 measured samples on this split.
+
+### Retrieval latency
+
+The benchmark loads the models and indexes before timing, then runs one warm-up pass and five measured passes (`REPEAT = 5`). Each stage has 55 per-query samples across the 11 development questions. Combined latency sums hybrid retrieval and reranking for each query before computing the median (p50) and 95th percentile (p95). The script prints the embedding device, reranker device, and PyTorch thread count.
+
+| Run | Timed stage | p50 (ms) | p95 (ms) |
+| --- | --- | ---: | ---: |
+| CPU, 4 PyTorch threads | Hybrid retrieval | 14.00 | 16.60 |
+| CPU, 4 PyTorch threads | Reranking | 231.91 | 372.45 |
+| CPU, 4 PyTorch threads | Hybrid + reranking | 247.55 | 386.29 |
+| Local MPS run | Hybrid + reranking | 89.36 | 128.19 |
 
 ## Project layout
 
@@ -87,12 +108,12 @@ experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
 experiment/run_benchmark.py               # Standalone retrieval benchmark
 experiment/config.py                      # Model IDs and benchmark cutoffs
-experiment/test_benchmark.py              # Development questions and evidence spans
+experiment/test_benchmark.py              # Development and held-out questions and evidence spans
 data/                                   # Local PDFs and Chroma and BM25 indexes (ignored)
 ```
 
 ## Next steps
 
 - Add a runnable CLI and offline tests.
-- Evaluate retrieval on held-out questions and report Recall@5, MRR@10, and p50/p95 retrieval latency.
+- Expand the held-out set and report Recall@5, MRR@10, and p50/p95 retrieval latency.
 - Add optional grounded answers with citation validation, followed by optional Hermes integration.

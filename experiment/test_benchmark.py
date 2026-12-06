@@ -218,6 +218,95 @@ benchmark = [
 ]
 
 
+held_out_benchmark = [
+    {
+        "id": "held-out-01",
+        "paper_id": "attention_is_all_you_need",
+        "question": "What problem can unscaled query–key dot products cause for softmax gradients when the key dimension is large?",
+        "reference_answer": "The dot products can grow large in magnitude and push softmax into a region with very small gradients.",
+        "evidence_pages": [4],
+        "evidence_section": "3.2.1 Scaled Dot-Product Attention",
+        "evidence_anchor": "the dot products grow large in magnitude",
+        "evidence_spans": [
+            {
+                "page": 4,
+                "start_word": 251,
+                "end_word": 279,
+                "text": "We suspect that for large values of dk, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients 4."
+            }
+        ]
+    },
+    {
+        "id": "held-out-02",
+        "paper_id": "attention_is_all_you_need",
+        "question": "What label smoothing value did the original Transformer use, and which reported metrics improved or worsened?",
+        "reference_answer": "It used 0.1. Accuracy and BLEU improved, while perplexity worsened.",
+        "evidence_pages": [8],
+        "evidence_section": "5.4 Regularization",
+        "evidence_anchor": "Label Smoothing During training",
+        "evidence_spans": [
+            {
+                "page": 8,
+                "start_word": 182,
+                "end_word": 213,
+                "text": "Label Smoothing During training, we employed label smoothing of value ϵls = 0.1 [36]. This hurts perplexity, as the model learns to be more unsure, but improves accuracy and BLEU score."
+            }
+        ]
+    },
+    {
+        "id": "held-out-03",
+        "paper_id": "nemotron3super",
+        "question": "Which tensors use two-dimensional block scaling during Nemotron 3 Super's NVFP4 pretraining, and how are the other tensors scaled?",
+        "reference_answer": "Weights use 2D blocks. Gradients and activations use 1D blocks along the matrix multiplication reduction axis.",
+        "evidence_pages": [8],
+        "evidence_section": "2.2. NVFP4 Pretraining",
+        "evidence_anchor": "two-dimensional (2D) block scaling",
+        "evidence_spans": [
+            {
+                "page": 8,
+                "start_word": 321,
+                "end_word": 359,
+                "text": "Weights are quantized to NVFP4 using two-dimensional (2D) block scaling to maintain consistency between quantized weights in the forward and backward pass. Gradients and activations are quantized to NVFP4 using one-dimensional (1D) blocks along the GEMM reduction axis."
+            }
+        ]
+    },
+    {
+        "id": "held-out-04",
+        "paper_id": "nemotron3super",
+        "question": "When did the Nemotron 3 Super team try switching to MXFP8, and did the improvement in training loss carry over to downstream task accuracy?",
+        "reference_answer": "They switched at 19 trillion tokens, one trillion before learning-rate annealing. The loss trajectory improved, but downstream task accuracy did not improve.",
+        "evidence_pages": [10],
+        "evidence_section": "2.2. NVFP4 Pretraining",
+        "evidence_anchor": "We promoted all tensors to MXFP8 at 19T tokens",
+        "evidence_spans": [
+            {
+                "page": 10,
+                "start_word": 360,
+                "end_word": 395,
+                "text": "We promoted all tensors to MXFP8 at 19T tokens (1T tokens before annealing) and continued training through 20.6T tokens. While this improved the loss trajectory, it yielded no gains in downstream task accuracy (Fig 9)."
+            }
+        ]
+    },
+    {
+        "id": "held-out-05",
+        "paper_id": "nemotron3super",
+        "question": "After Nemotron 3 Super's initial long-context training stage, what sequence lengths did the team alternate between, and why?",
+        "reference_answer": "They alternated between 1 million and 4,000 tokens to mitigate a small impact on math-related benchmarks.",
+        "evidence_pages": [16],
+        "evidence_section": "2.6. Long-Context Extension",
+        "evidence_anchor": "alternatingly train on both 1m and 4k sequences",
+        "evidence_spans": [
+            {
+                "page": 16,
+                "start_word": 133,
+                "end_word": 161,
+                "text": "Following that we added another stage to alternatingly train on both 1m and 4k sequences in order to mitigate the minor impact we observed on the math-related benchmarks."
+            }
+        ]
+    }
+]
+
+
 def has_full_evidence(hits, case):
     for hit in hits:
         metadata = hit["metadata"]
