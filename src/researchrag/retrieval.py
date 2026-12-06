@@ -1,6 +1,7 @@
 import re
 from bm25s import BM25
 from sentence_transformers.sentence_transformer.model import SentenceTransformer
+from sentence_transformers.cross_encoder.model import CrossEncoder
 from chromadb.api.models.Collection import Collection
 
 def validate_collection(collection, expected_metadata: dict) -> None:
@@ -15,7 +16,7 @@ def validate_collection(collection, expected_metadata: dict) -> None:
 
 # dense search
 
-def search_chroma(query: str, model: SentenceTransformer, collection: Collection, top_k: int=3, query_prefix: str = 'Represent this sentence for searching relevant passages: '):
+def search_chroma(query: str, model: SentenceTransformer, collection: Collection, top_k: int = 3, query_prefix: str = 'Represent this sentence for searching relevant passages: '):
     if len(query.strip()) < 1:
             raise ValueError("Query must not be blank")
     if top_k < 1:
@@ -71,7 +72,7 @@ def search_bm25(query: str, retriever: BM25, chunk_ids: list, collection: Collec
 
 
 # hybrid search
-def rrf(rankings: list, k:int = 60) -> list:
+def rrf(rankings: list, k: int = 60) -> list:
     hybrid_scores = {}
     for ranking in rankings:
         seen = set()
@@ -118,3 +119,28 @@ def search_hybrid(query: str, model: SentenceTransformer, collection: Collection
                 seen.add(chunk_id)
 
     return hybrid_hits
+
+# rerank
+
+def rerank_hits(query: str, hits: list, reranker: CrossEncoder , top_k: int = 3):
+    if len(query.strip()) < 1:
+        raise ValueError("Query must not be blank")
+    if top_k < 1:
+        raise ValueError("top_k must be at least 1")
+    if not hits:
+        return []
+    
+    reranked_scores = reranker.predict([(query, hit['text']) for hit in hits])
+    reranked = []
+
+    for i, hit in enumerate(hits):
+        reranked.append(
+            {**hit,
+             'score': reranked_scores[i]}
+        )
+
+    reranked = sorted(reranked, key = lambda hit: (-hit['score'], hit['chunk_id']))
+    top_hits = reranked[:top_k]
+    for i, hit in enumerate(top_hits):
+        hit['rank'] = i + 1
+    return top_hits

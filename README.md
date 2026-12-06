@@ -4,13 +4,14 @@ A Python learning project for searching scientific papers and building answers w
 
 ## Current progress
 
-The notebook prototype compares dense, BM25, and hybrid retrieval. It uses:
+The notebooks build the indexes and compare dense, BM25, and hybrid retrieval. The standalone benchmark also compares cross-encoder reranking.
 
 - **PyMuPDF** to extract text with PDF page numbers.
 - **150-word chunks** that stay within PDF pages. The initial baseline uses no overlap, and the retrieval comparison uses 30 words of overlap.
 - **Sentence Transformers** (`BAAI/bge-small-en-v1.5`) to embed passages and queries.
 - **Chroma** to store embeddings locally and search by cosine similarity.
 - **BM25S** with Lucene scoring for keyword search, and **reciprocal rank fusion (RRF)** to combine dense and BM25 rankings.
+- **MiniLM** (`cross-encoder/ms-marco-MiniLM-L6-v2`) to score question–passage pairs and rerank the fused candidates.
 
 Results include passage text, paper ID, PDF page, chunk ID, and retrieval score.
 
@@ -35,7 +36,7 @@ data/papers/nemotron3super.pdf
 data/papers/attention_is_all_you_need.pdf
 ```
 
-PDFs and generated indexes are local and are not included in this repository. Use papers you are permitted to access and process. The embedding model downloads on first use.
+PDFs and generated indexes are local. Use papers you are permitted to access and process. The embedding and reranker models download on first use.
 
 ## Run the baseline
 
@@ -58,15 +59,6 @@ The experiment creates a separate Chroma collection, `overlap_150_30`, and build
 
 The notebook saves the BM25 index and its ordered `chunk_ids.json` together under `data/bm25/bm25_overlap_150_30/`. BM25 and hybrid search can reuse those files and fetch passages from the existing Chroma collection without extracting the PDFs or rebuilding the chunk list. Rebuild the saved index and ID list together when the corpus, chunking, or tokenizer changes.
 
-| Retrieval method | Full evidence hits at 3 |
-| --- | ---: |
-| Dense without overlap (224 chunks) | 5/11 |
-| Dense with 30-word overlap (254 chunks) | 8/11 |
-| BM25 on the overlap chunks | 10/11 |
-| Hybrid RRF on the overlap chunks | 10/11 |
-
-Hybrid used up to 10 candidates per retriever, RRF `k=60`, and a final cutoff of 3. BM25 and hybrid both missed `dev-10` at that cutoff. Its evidence ranked 7th in BM25 and 12th after fusion. These are development results. Five questions were chosen to test chunk boundaries, and no held-out evaluation has been run.
-
 ## Run the standalone benchmark
 
 Once the notebooks have saved the overlap Chroma collection and BM25 index, run this from the project root:
@@ -75,23 +67,32 @@ Once the notebooks have saved the overlap Chroma collection and BM25 index, run 
 uv run python experiment/run_benchmark.py
 ```
 
-The script loads the saved indexes and reports per-question results and full evidence hits at 3. The expected totals are dense 8/11, BM25 10/11, and hybrid 10/11.
+The script loads the saved indexes and reports per-question results and totals. All four methods use the same 254 overlap chunks and evaluation cutoff (`EVAL_K = 3`). Hybrid takes up to 10 candidates each from dense retrieval and BM25, then fuses their rankings with RRF (`k=60`). The benchmark keeps up to 20 unique fused candidates (`HYBRID_POOL_K = 20`), evaluates the first three as the hybrid baseline, and scores the full pool with MiniLM before taking the reranked top three. Both cutoff settings are in [experiment/config.py](experiment/config.py).
+
+| Retrieval method | Full evidence hits at 3 |
+| --- | ---: |
+| Dense | 8/11 |
+| BM25 | 10/11 |
+| Hybrid RRF | 10/11 |
+| Hybrid RRF + MiniLM reranking | 11/11 |
+
+For `dev-10`, the evidence ranked 7th in BM25, 12th after fusion, and 2nd after reranking. Reranking preserved all 10 existing hybrid hits. In the earlier notebook comparison, dense retrieval without overlap (224 chunks) scored 5/11. These results cover 11 development questions, including five chosen to test chunk boundaries. Held-out evaluation and latency measurements are pending.
 
 ## Project layout
 
 ```text
 src/researchrag/ingest.py                 # PDF page extraction and chunking
-src/researchrag/retrieval.py              # Shared search and collection validation
+src/researchrag/retrieval.py              # Shared search, reranking, and collection validation
 experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
 experiment/run_benchmark.py               # Standalone retrieval benchmark
+experiment/config.py                      # Model IDs and benchmark cutoffs
 experiment/test_benchmark.py              # Development questions and evidence spans
-data/                                   # Local PDFs and Chroma index (ignored)
+data/                                   # Local PDFs and Chroma and BM25 indexes (ignored)
 ```
 
 ## Next steps
 
-- Move reusable retrieval functions from the notebook into the Python package.
-- Add a runnable CLI, offline tests, and a reproducible benchmark.
-- Add cross-encoder reranking and report retrieval quality and latency.
+- Add a runnable CLI and offline tests.
+- Evaluate retrieval on held-out questions and report Recall@5, MRR@10, and p50/p95 retrieval latency.
 - Add optional grounded answers with citation validation, followed by optional Hermes integration.
