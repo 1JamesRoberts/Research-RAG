@@ -76,7 +76,7 @@ The script loads the saved indexes and reports per-question results and totals. 
 | Hybrid RRF | 10/11 |
 | Hybrid RRF + MiniLM reranking | 11/11 |
 
-For `dev-10`, the evidence ranked 7th in BM25, 12th after fusion, and 2nd after reranking. Reranking preserved all 10 existing hybrid hits. In the earlier notebook comparison, dense retrieval without overlap (224 chunks) scored 5/11. These results cover 11 development questions, including five chosen to test chunk boundaries. Held-out evaluation and latency measurements are pending.
+For `dev-10`, either PDF page 18 or 19 supplies the evidence. The page 19 passage ranked 7th after fusion and 1st after reranking. The page 18 passage moved from 12th to 2nd. Reranking preserved all 10 existing hybrid hits. In the earlier notebook comparison, dense retrieval without overlap (224 chunks) scored 5/11. These results cover 11 development questions, including five chosen to test chunk boundaries. Held-out evaluation and latency measurements are pending.
 
 ## Project layout
 

@@ -176,7 +176,8 @@ benchmark = [
         "question": "What normalization does Nemotron 3 Super switch to in Stage 2 of supervised fine-tuning, and why?",
         "reference_answer": "It switches to per-conversation normalization to prevent long outputs from dominating the loss, restoring performance on long inputs with short outputs while retaining reasoning.",
         "evidence_pages": [
-            18
+            18,
+            19
         ],
         "evidence_section": "3.1 Supervised Fine-Tuning",
         "evidence_anchor": "Stage 2 switches to per-conversation normalization to prevent long outputs from dominating the loss, which restores long-input-short-output performance while retaining reasoning.",
@@ -186,6 +187,12 @@ benchmark = [
                 "start_word": 293,
                 "end_word": 314,
                 "text": "Stage 2 switches to per-conversation normalization to prevent long outputs from dominating the loss, which restores long-input-short-output performance while retaining reasoning."
+            },
+            {
+                "page": 19,
+                "start_word": 34,
+                "end_word": 88,
+                "text": "Stage 2: sample-level average. We then switch to a per-conversation normalized loss and average equally across conversations: ℒsamp = 1 |ℬ| ∑︁ 𝑐∈ℬ ⎛ ⎝1 |𝒪𝑐| ∑︁ 𝑡∈𝒪𝑐 ℓ𝑡 ⎞ ⎠. (2) This stage reduces the dominance of long outputs by normalizing each conversation by its own output-token count before averaging across the batch."
             }
         ]
     },

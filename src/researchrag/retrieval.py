@@ -1,7 +1,7 @@
 import re
 from bm25s import BM25
-from sentence_transformers.sentence_transformer.model import SentenceTransformer
-from sentence_transformers.cross_encoder.model import CrossEncoder
+from sentence_transformers import SentenceTransformer
+from sentence_transformers import CrossEncoder
 from chromadb.api.models.Collection import Collection
 
 def validate_collection(collection, expected_metadata: dict) -> None:
