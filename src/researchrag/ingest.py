@@ -21,6 +21,7 @@ def extract_pages(path: Path) -> list[dict]:
         return pages
 
 def chunk_pages(pages: list[dict], words_per_chunks=150, overlap_words=0) -> list[dict]:
+    """Chunk pdf page with fixed chunk size"""
     if words_per_chunks <= 0:
         raise ValueError("Chunk size must be positive")
     if not 0 <= overlap_words < words_per_chunks:
