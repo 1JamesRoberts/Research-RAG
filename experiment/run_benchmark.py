@@ -1,5 +1,5 @@
 from researchrag.retrieval import search_bm25, search_chroma, search_hybrid, rerank_hits
-from test_benchmark import benchmark, has_full_evidence, held_out_benchmark
+from test_benchmark import benchmark, held_out_benchmark, has_full_evidence, first_evidence_rank
 from sentence_transformers import SentenceTransformer, CrossEncoder
 from config import EMBEDDING_MODEL, RERANKER, EVAL_K, HYBRID_POOL_K, REPEAT
 from bm25s import BM25
@@ -49,17 +49,22 @@ for i in range(REPEAT + 1):
     hybrid_hits = 0
     reranked_hits = 0
 
+    bm25_mrr = 0
+    dense_mrr = 0
+    hybrid_mrr = 0
+    reranked_mrr = 0
+
     for case in cases:
         query = case['question']
         bm25 = search_bm25(query=query,
                         retriever=bm25_retriever,
                         chunk_ids=chunk_ids,
                         collection=overlap_150_30,
-                        top_k=EVAL_K)
+                        top_k=10)
         dense = search_chroma(query=query,
                             model=embedding_model,
                             collection=overlap_150_30,
-                            top_k=EVAL_K)
+                            top_k=10)
         hybrid_start_time = time.perf_counter()
         hybrid = search_hybrid(query=query,
                             model=embedding_model,
@@ -74,14 +79,23 @@ for i in range(REPEAT + 1):
         reranked = rerank_hits(query = query,
                             hits = hybrid,
                             reranker = reranker,
-                            top_k = EVAL_K)
+                            top_k = 10)
         rerank_end_time = time.perf_counter()
 
-        bm25_hit = has_full_evidence(bm25, case)
-        dense_hit = has_full_evidence(dense, case)
+        bm25_hit = has_full_evidence(bm25[:EVAL_K], case)
+        dense_hit = has_full_evidence(dense[:EVAL_K], case)
         hybrid_hit = has_full_evidence(hybrid[:EVAL_K], case)
-        reranked_hit = has_full_evidence(reranked, case)
+        reranked_hit = has_full_evidence(reranked[:EVAL_K], case)
 
+        bm25_rank = first_evidence_rank(bm25, case)
+        dense_rank = first_evidence_rank(dense, case)
+        hybrid_rank = first_evidence_rank(hybrid, case)
+        reranked_rank = first_evidence_rank(reranked, case)
+
+        bm25_mrr += (1 / bm25_rank if bm25_rank else 0)
+        dense_mrr += (1 / dense_rank if dense_rank else 0)
+        hybrid_mrr += (1 / hybrid_rank if hybrid_rank else 0) 
+        reranked_mrr += (1 / reranked_rank if reranked_rank else 0)
         
         bm25_hits += bm25_hit
         dense_hits += dense_hit
@@ -106,8 +120,8 @@ for i in range(REPEAT + 1):
         # print(f'Latency: hybrid: {hybrid_time}s | rerank: {rerank_time}s | Total: {hybrid_time + rerank_time}s')
 
 
-print(f'\n\nOverall: bm25: {bm25_hits}/{len(cases)} | dense: {dense_hits}/{len(cases)} | hybrid: {hybrid_hits}/{len(cases)} | reranked: {reranked_hits}/{len(cases)}')
-
+print(f'\n\nOverall hit@{EVAL_K}: bm25: {bm25_hits}/{len(cases)} | dense: {dense_hits}/{len(cases)} | hybrid: {hybrid_hits}/{len(cases)} | reranked: {reranked_hits}/{len(cases)}')
+print(f'MRR@10: bm25: {bm25_mrr/len(cases)} | dense: {dense_mrr/len(cases)} | hybrid: {hybrid_mrr/len(cases)} | reranked: {reranked_mrr/len(cases)}')
 if args.latency:
     print('\nLatency: ')
     for label, samples in ([('Hybrid', hybrid_ms),

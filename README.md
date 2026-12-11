@@ -4,7 +4,7 @@ A Python learning project for searching scientific papers and building answers w
 
 ## Current progress
 
-The notebooks build the indexes and compare dense, BM25, and hybrid retrieval. The standalone benchmark also compares cross-encoder reranking.
+The notebooks build the indexes and compare dense, BM25, and hybrid retrieval. A Markdown experiment compares three ways of chunking the same pages for dense retrieval. The standalone benchmark also compares cross-encoder reranking.
 
 - **PyMuPDF** to extract text with PDF page numbers.
 - **150-word chunks** that stay within PDF pages. The initial baseline uses no overlap, and the retrieval comparison uses 30 words of overlap.
@@ -67,14 +67,16 @@ Once the notebooks have saved the overlap Chroma collection and BM25 index, run 
 uv run python experiment/run_benchmark.py
 ```
 
-The script loads the saved indexes, prints per-question results once during warm-up, and reports one overall quality summary followed by latency percentiles. All four methods use the same 254 overlap chunks and evaluation cutoff (`EVAL_K = 3`). Hybrid takes up to 10 candidates each from dense retrieval and BM25, then fuses their rankings with RRF (`k=60`). The benchmark keeps up to 20 unique fused candidates (`HYBRID_POOL_K = 20`), evaluates the first three as the hybrid baseline, and scores the full pool with MiniLM before taking the reranked top three. Both cutoff settings are in [experiment/config.py](experiment/config.py).
+The script loads the saved indexes, prints per-question results, and reports Hits@3 and MRR@10. Pass `--latency` to also report latency percentiles. All four methods search the same 254 chunks with 30 words of overlap. Hits@3 counts questions whose first three results contain a full-evidence chunk. MRR@10 averages the reciprocal of the first full-evidence rank, with zero for questions that miss the top ten.
 
-| Retrieval method | Full evidence hits at 3 |
-| --- | ---: |
-| Dense | 8/11 |
-| BM25 | 10/11 |
-| Hybrid RRF | 10/11 |
-| Hybrid RRF + MiniLM reranking | 11/11 |
+Hybrid takes up to 10 candidates each from dense retrieval and BM25, then fuses their rankings with RRF (`k=60`). The benchmark keeps up to 20 unique fused candidates (`HYBRID_POOL_K = 20`) and scores the full pool with MiniLM before evaluating the reranked output. The Hits@3 cutoff and fused pool depth are set in [experiment/config.py](experiment/config.py).
+
+| Retrieval method | Dev Hits@3 | Dev MRR@10 | Held-out Hits@3 | Held-out MRR@10 |
+| --- | ---: | ---: | ---: | ---: |
+| Dense | 8/11 | 0.7532 | 4/5 | 0.6000 |
+| BM25 | 10/11 | 0.8409 | 4/5 | 0.6000 |
+| Hybrid RRF | 10/11 | 0.8160 | 4/5 | 0.6000 |
+| Hybrid RRF + MiniLM reranking | 11/11 | 1.0000 | 4/5 | 0.8000 |
 
 For `dev-10`, either PDF page 18 or 19 supplies the evidence. The page 19 passage ranked 7th after fusion and 1st after reranking. The page 18 passage moved from 12th to 2nd. Reranking preserved all 10 existing hybrid hits. In the earlier notebook comparison, dense retrieval without overlap (224 chunks) scored 5/11. These results cover 11 development questions, including five chosen to test chunk boundaries.
 
@@ -86,7 +88,7 @@ Run the five new questions, labeled directly from the same two PDFs, with the sa
 uv run python experiment/run_benchmark.py --split held-out
 ```
 
-Dense, BM25, hybrid, and hybrid with reranking each scored 4/5 full-evidence hits at 3. All four missed `held-out-05`, which asks about the sequence lengths and motivation in Nemotron 3 Super's long-context training. Each latency category has 25 measured samples on this split.
+Reranking placed the evidence first for four of the five held-out questions. All four methods missed `held-out-05` within the top ten. It asks about the sequence lengths and motivation in Nemotron 3 Super's long-context training. Each latency category has 25 measured samples on this split when run with `--latency`.
 
 ### Retrieval latency
 
@@ -99,6 +101,22 @@ The benchmark loads the models and indexes before timing, then runs one warm-up 
 | CPU, 4 PyTorch threads | Hybrid + reranking | 247.55 | 386.29 |
 | Local MPS run | Hybrid + reranking | 89.36 | 128.19 |
 
+## Run the Markdown chunking experiment
+
+Open [03_recursive_chuking.ipynb](experiment/03_recursive_chuking.ipynb) in the JupyterLab session launched from `experiment/`. Run the setup and function-definition cells, then run the two cells under **Test** to build and query the three Markdown collections. The evaluation cell reports both splits and prints the first full-evidence rank within the top 10 for each question.
+
+All three methods use Markdown extracted from the same two PDFs, a 150-word limit per chunk, zero overlap, and the same BGE embedding model and cosine search. The [benchmark labels](experiment/test_benchmark.py) give word offsets into each Markdown page. The evaluator uses those labels with `evidence_format="markdown"`.
+
+| Markdown chunking | Chunks | Dev Hits@3 | Dev MRR@10 | Held-out Hits@3 | Held-out MRR@10 | Held-out evidence coverage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed window | 224 | 5/11 | 0.4242 | 3/5 | 0.3333 | 3/5 |
+| Sentence-recursive | 238 | 7/11 | 0.5584 | 3/5 | 0.3667 | 4/5 |
+| Heading-aware | 289 | 11/11 | 0.7879 | 2/5 | 0.5000 | 5/5 |
+
+Hits@3 counts questions with a full-evidence chunk in the first three results. MRR@10 averages the reciprocal of the first full-evidence rank across questions. A rank-4 hit contributes 0.25, and a query without full evidence in the first ten results contributes zero. Evidence coverage counts questions with at least one full-evidence chunk anywhere in the collection.
+
+Heading-aware chunking led on both development metrics and on held-out MRR@10. On the held-out split, it returned full evidence at rank one for two questions and at rank four for `held-out-01` and `held-out-02`. Those rank-four results count toward MRR@10. Fixed-window and sentence-recursive chunking each had one more held-out hit within the top three.
+
 ## Project layout
 
 ```text
@@ -106,6 +124,7 @@ src/researchrag/ingest.py                 # PDF page extraction and chunking
 src/researchrag/retrieval.py              # Shared search, reranking, and collection validation
 experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
+experiment/03_recursive_chuking.ipynb       # Markdown chunking comparison
 experiment/run_benchmark.py               # Standalone retrieval benchmark
 experiment/config.py                      # Model IDs and benchmark cutoffs
 experiment/test_benchmark.py              # Development and held-out questions and evidence spans
@@ -115,5 +134,5 @@ data/                                   # Local PDFs and Chroma and BM25 indexes
 ## Next steps
 
 - Add a runnable CLI and offline tests.
-- Expand the held-out set and report Recall@5, MRR@10, and p50/p95 retrieval latency.
+- Expand the held-out set and report Recall@5 and p50/p95 retrieval latency across retrieval methods.
 - Add optional grounded answers with citation validation, followed by optional Hermes integration.

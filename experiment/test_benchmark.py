@@ -462,3 +462,17 @@ def has_full_evidence(
         ):
             return True
     return False
+
+def first_evidence_rank(hits, case, *, top_k: int = 10, evidence_format: Literal["plain", "markdown"] = "plain") -> int | None:
+    span_key = {"plain": "evidence_spans", "markdown": "markdown_spans"}[evidence_format]
+    for rank, hit in enumerate(hits[:top_k], start=1):
+        metadata = hit["metadata"]
+        if metadata['paper_id'] != case['paper_id']:
+            continue
+        if any(metadata['page'] == span['page'] 
+               and metadata['start_word'] <= span['start_word']
+               and metadata['end_word'] >= span['end_word']
+               for span in case[span_key]):
+            return rank
+    return None
+               
