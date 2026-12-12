@@ -103,9 +103,25 @@ The benchmark loads the models and indexes before timing, then runs one warm-up 
 
 ## Run the Markdown chunking experiment
 
-Open [03_recursive_chuking.ipynb](experiment/03_recursive_chuking.ipynb) in the JupyterLab session launched from `experiment/`. Run the setup and function-definition cells, then run the two cells under **Test** to build and query the three Markdown collections. The evaluation cell reports both splits and prints the first full-evidence rank within the top 10 for each question.
+Open [03_recursive_chuking.ipynb](experiment/03_recursive_chuking.ipynb) in the JupyterLab session launched from `experiment/`. Run the setup and function-definition cells, then run the two cells under **Test** to build and query the five Markdown collections. The evaluation cell reports both splits and prints the first full-evidence rank within the top 10 for each question.
 
-All three methods use Markdown extracted from the same two PDFs, a 150-word limit per chunk, zero overlap, and the same BGE embedding model and cosine search. The [benchmark labels](experiment/test_benchmark.py) give word offsets into each Markdown page. The evaluator uses those labels with `evidence_format="markdown"`.
+All runs use Markdown extracted from the same two PDFs, a 150-word limit per chunk, and the same BGE embedding model and cosine search. The evaluator reads the [Markdown evidence spans](experiment/test_benchmark.py) with `evidence_format="markdown"`. In the overlap runs, each new chunk can repeat up to 30 words within its page or heading section, depending on how much room is available.
+
+| Recursive chunking | Overlap | Chunks | Dev Hits@3 | Dev MRR@10 | Held-out Hits@3 | Held-out MRR@10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Heading-free | 0 | 254 | 10/11 | 0.7727 | 4/5 | 0.7000 |
+| Heading-free | Up to 30 | 301 | 10/11 | 0.8333 | 4/5 | 0.4333 |
+| Enforced heading boundaries | 0 | 287 | 11/11 | 0.8030 | 3/5 | 0.6500 |
+| Enforced heading boundaries | Up to 30 | 320 | 9/11 | 0.7630 | 4/5 | 0.6000 |
+| Optional heading splits | 0 | 256 | 11/11 | 0.9091 | 4/5 | 0.7000 |
+
+The heading-free and enforced runs share the same paragraph, sentence, and word fallback rules. Enforced boundaries prevent chunks from crossing a heading. Optional headings add a heading rule for oversized pieces and allow adjacent pieces to merge across headings.
+
+With zero overlap, optional headings led on development MRR@10 and tied the heading-free baseline on both held-out metrics, with two more indexed chunks. Adding overlap lowered held-out MRR@10 in both tested pairs. The five held-out questions form a pilot. Use fresh questions to compare the heading-free baseline with optional headings.
+
+### Earlier chunking pilot
+
+The initial experiment used zero overlap and compared fixed windows, sentence-recursive chunking, and an earlier heading-aware implementation on the same Markdown pages.
 
 | Markdown chunking | Chunks | Dev Hits@3 | Dev MRR@10 | Held-out Hits@3 | Held-out MRR@10 | Held-out evidence coverage |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -115,8 +131,6 @@ All three methods use Markdown extracted from the same two PDFs, a 150-word limi
 
 Hits@3 counts questions with a full-evidence chunk in the first three results. MRR@10 averages the reciprocal of the first full-evidence rank across questions. A rank-4 hit contributes 0.25, and a query without full evidence in the first ten results contributes zero. Evidence coverage counts questions with at least one full-evidence chunk anywhere in the collection.
 
-Heading-aware chunking led on both development metrics and on held-out MRR@10. On the held-out split, it returned full evidence at rank one for two questions and at rank four for `held-out-01` and `held-out-02`. Those rank-four results count toward MRR@10. Fixed-window and sentence-recursive chunking each had one more held-out hit within the top three.
-
 ## Project layout
 
 ```text
@@ -125,6 +139,7 @@ src/researchrag/retrieval.py              # Shared search, reranking, and collec
 experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
 experiment/03_recursive_chuking.ipynb       # Markdown chunking comparison
+experiment/build_indexes.py                # Build or update a Chroma collection
 experiment/run_benchmark.py               # Standalone retrieval benchmark
 experiment/config.py                      # Model IDs and benchmark cutoffs
 experiment/test_benchmark.py              # Development and held-out questions and evidence spans
@@ -134,5 +149,6 @@ data/                                   # Local PDFs and Chroma and BM25 indexes
 ## Next steps
 
 - Add a runnable CLI and offline tests.
+- Build BM25 and its ordered chunk IDs from the same corpus as the Chroma collection.
 - Expand the held-out set and report Recall@5 and p50/p95 retrieval latency across retrieval methods.
 - Add optional grounded answers with citation validation, followed by optional Hermes integration.
