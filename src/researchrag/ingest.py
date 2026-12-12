@@ -1,8 +1,11 @@
 import pymupdf
 import hashlib
+import re
+import json
 from pathlib import Path
-from researchrag.retrieval import validate_collection
+from researchrag.retrieval import validate_collection, tokenize
 from chromadb.api.models.Collection import Collection
+from bm25s import BM25
 
 def extract_pages(path: Path) -> list[dict]:
     
@@ -19,6 +22,24 @@ def extract_pages(path: Path) -> list[dict]:
             })
             
         return pages
+
+def extract_markdown_pages(pdf_path: Path) -> list[dict]:
+    pages = []
+    id = pdf_path.stem
+    sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    with pymupdf.open(pdf_path) as doc:
+
+        for page in range(doc.page_count):
+            pages.append({
+                'paper_id' : id,
+                'source_sha256' : sha256,
+                'page' : page + 1,
+                'text' : doc.to_markdown(pages=[page], use_ocr=False)
+            }
+                )
+    return pages
+
+# Fixed size chunking
 
 def chunk_pages(pages: list[dict], words_per_chunks=150, overlap_words=0) -> list[dict]:
     """Chunk pdf page with fixed chunk size"""
@@ -48,6 +69,86 @@ def chunk_pages(pages: list[dict], words_per_chunks=150, overlap_words=0) -> lis
             
     return chunks
 
+
+# Recursive chunking
+def recursive_chunk_pages(pages: list[dict], 
+                          separators: list[str] = [r"(?m)(?=^#{1,6}[ \t])", r"\n[ \t]*\n+", r"(?<=[.!?])\s+", " "],
+                          boundary_separator: str  = None,
+                          words_per_chunks: int = 150,
+                          overlap_words: int = 0) -> list[dict]:
+    chunks = []
+
+    for page in pages:
+        info = {
+        'paper_id': page['paper_id'],
+        'source_sha256': page['source_sha256'],
+        'page': page['page'], 
+        }
+        
+        if boundary_separator:
+            sections = re.split(boundary_separator, page['text'])
+        else: sections = [page['text']]
+        start_word = 0
+        for section in sections:
+            pieces = split_piece(section, separators = separators, words_per_chunks = words_per_chunks)
+
+            idx = 0
+            
+            while idx < len(pieces):
+                words = pieces[idx].split()
+                if len(words) < words_per_chunks:
+                    if idx != 0 and len(words) <= words_per_chunks:
+                        allowed_overlap = min(len(tail), words_per_chunks - len(words))
+                        words = tail[-allowed_overlap:] + words
+                        start_word -= allowed_overlap
+                    while idx < len(pieces) - 1 and len(words + pieces[idx + 1].split()) <= words_per_chunks:
+                        words += pieces[idx + 1].split()
+                        idx += 1
+                chunks.append({
+                    **info,
+                    'start_word': start_word,
+                    'end_word': start_word + len(words),
+                    'chunk_id' : (
+                        f"{page['paper_id']}:{page['source_sha256']}:"
+                        f"p{page['page']}:w{start_word}-{start_word + len(words)}"
+                        ),
+                    'text' : " ".join(words)})
+                idx += 1
+                start_word += len(words)
+                if overlap_words != 0:
+                    tail = words[-overlap_words:]
+                else:
+                    tail = []
+    return chunks
+        
+        
+
+def split_piece(text: str, separators: list[str], *, words_per_chunks: int):
+    
+    words = text.split()
+
+    if not words:
+        return []
+    
+    if len(words) <= words_per_chunks:
+        return [text.strip()]
+    
+    if not separators:
+        return [" ".join(words[pos: min(pos + words_per_chunks, len(words))]) 
+                for pos in range(0, len(words), words_per_chunks)]
+        
+    sections = re.split(separators[0], text)
+
+    if len(separators) > 1:
+        separators = separators[1:]
+    else:
+        separators = []
+
+    pieces = []
+    for section in sections:
+        pieces += split_piece(section.strip(), separators, words_per_chunks=words_per_chunks)
+    
+    return pieces
 
 def upsert_paper(collection: Collection, paper_id: str, chunks: list, embeddings, expected_metadata: dict) -> None:
     validate_collection(collection = collection, expected_metadata = expected_metadata)
@@ -79,3 +180,20 @@ def upsert_paper(collection: Collection, paper_id: str, chunks: list, embeddings
     stale_ids = old_ids - new_ids
     for chunk_id in stale_ids:
         collection.delete(ids=chunk_id)
+
+def rebuild_bm25_index(collection: Collection, output_dir: Path):
+    bm25 = BM25(method='lucene')
+    tokenized_list = []
+    chunk_id_list = []
+    chunks = collection.get()
+    ids = chunks['ids']
+    docs = chunks['documents']
+
+    for id, doc in zip(ids, docs):
+        chunk_id_list.append(id)
+        tokenized_list.append(tokenize(doc))
+        
+    bm25.index(tokenized_list)
+    bm25.save(output_dir)
+    with open(f"{output_dir}/chunk_ids.json", "w", encoding="utf-8") as file:
+        json.dump(chunk_id_list, file)
