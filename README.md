@@ -4,7 +4,7 @@ A Python learning project for searching scientific papers and building answers w
 
 ## Current progress
 
-The notebooks build the indexes and compare dense, BM25, and hybrid retrieval. A Markdown experiment compares three ways of chunking the same pages for dense retrieval. The standalone benchmark also compares cross-encoder reranking.
+The notebooks build the indexes and compare dense, BM25, and hybrid retrieval. A Markdown experiment compares three ways of chunking the same pages for dense retrieval. The standalone benchmark also compares cross-encoder reranking. The grounded-answer notebook uses a local LLM to answer a benchmark question with citations to reranked passages and checks whether the model abstains when the passages lack evidence.
 
 - **PyMuPDF** to extract text with PDF page numbers.
 - **150-word chunks** that stay within PDF pages. The initial baseline uses no overlap, and the retrieval comparison uses 30 words of overlap.
@@ -15,7 +15,7 @@ The notebooks build the indexes and compare dense, BM25, and hybrid retrieval. A
 
 Results include passage text, paper ID, PDF page, chunk ID, and retrieval score.
 
-This is an early prototype. The CLI, automated test suite, and answer generation are still planned.
+This is an early prototype. The CLI and automated test suite are still planned. Retrieval and its benchmark run without a generation server or API credentials.
 
 ## Setup
 
@@ -131,6 +131,16 @@ The initial experiment used zero overlap and compared fixed windows, sentence-re
 
 Hits@3 counts questions with a full-evidence chunk in the first three results. MRR@10 averages the reciprocal of the first full-evidence rank across questions. A rank-4 hit contributes 0.25, and a query without full evidence in the first ten results contributes zero. Evidence coverage counts questions with at least one full-evidence chunk anywhere in the collection.
 
+## Run the grounded-answer notebook
+
+Open [04_call_LLM.ipynb](experiment/04_call_LLM.ipynb) from JupyterLab launched in `experiment/`. The notebook uses the plain-text `overlap_150_30` Chroma collection under `data/` and the matching BM25 index and ordered `chunk_ids.json` under `data/bm25/bm25_overlap_150_30/`. Build these with the overlap and hybrid experiment above if needed. The notebook should print **254** for both the Chroma chunk count and the BM25 ID count.
+
+Start a local [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) with a chat-capable GGUF model. In the notebook's **Call LLM** cell, configure the OpenAI Python client's base URL to point to your server's `/v1` endpoint and set the model ID in both generation calls to the model served there. Restart the kernel and run all cells.
+
+1. The notebook runs hybrid retrieval for `dev-10` with up to 10 candidates per retriever and up to 20 fused candidates. MiniLM keeps the top three and the notebook labels them `P1`–`P3`, preserving each excerpt's paper ID, PDF page, and chunk ID.
+2. The model answers from those passages. The citation check resolves the cited IDs to their sources and flags IDs absent from the supplied passages. In the saved run, the answer explains how per-conversation normalization reduces the influence of long outputs. `P1` resolves to Nemotron 3 Super PDF page 19, and `P2` resolves to page 18. Read the cited text to check that it supports the corresponding claim.
+3. The abstention check asks for GPT-4's training cost in USD using the same passages. In the saved run, the model said the evidence was insufficient and gave no dollar estimate.
+
 ## Project layout
 
 ```text
@@ -139,6 +149,7 @@ src/researchrag/retrieval.py              # Shared search, reranking, and collec
 experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
 experiment/03_recursive_chuking.ipynb       # Markdown chunking comparison
+experiment/04_call_LLM.ipynb                # Grounded answers, page citations, and abstention
 experiment/build_indexes.py                # Build or update a Chroma collection
 experiment/run_benchmark.py               # Standalone retrieval benchmark
 experiment/config.py                      # Model IDs and benchmark cutoffs
@@ -151,4 +162,4 @@ data/                                   # Local PDFs and Chroma and BM25 indexes
 - Add a runnable CLI and offline tests.
 - Build BM25 and its ordered chunk IDs from the same corpus as the Chroma collection.
 - Expand the held-out set and report Recall@5 and p50/p95 retrieval latency across retrieval methods.
-- Add optional grounded answers with citation validation, followed by optional Hermes integration.
+- Move the notebook's grounded-answer path into a standalone command, followed by optional Hermes integration.
