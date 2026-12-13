@@ -4,3 +4,6 @@ data/
 __pycache__/
 HANDOFF.md
 .DS_Store
+.env
+.vscode
+.pytest_cache
