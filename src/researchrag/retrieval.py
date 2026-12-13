@@ -144,3 +144,10 @@ def rerank_hits(query: str, hits: list, reranker: CrossEncoder , top_k: int = 3)
     for i, hit in enumerate(top_hits):
         hit['rank'] = i + 1
     return top_hits
+
+def display_retrieval(hits: list):
+
+    for hit in hits:
+        print(f"\n\nRank: {hit['rank']}")
+        print(f"Paper Id: {hit['metadata']['paper_id']} | Page: {hit['metadata']['page']} | Chunk Id: {hit['chunk_id']}")
+        print(f"\nText: {hit['text']}")

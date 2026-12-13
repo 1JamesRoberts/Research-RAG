@@ -141,6 +141,23 @@ Start a [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/too
 2. The model answers from those passages. The citation check resolves the cited IDs to their sources and flags IDs absent from the supplied passages. In the saved run, the answer explains how per-conversation normalization reduces the influence of long outputs. `P1` resolves to Nemotron 3 Super PDF page 19, and `P2` resolves to page 18. Read the cited text to check that it supports the corresponding claim.
 3. The abstention check asks for GPT-4's training cost in USD using the same passages. In the saved run, the model said the evidence was insufficient and gave no dollar estimate.
 
+## Search from the CLI
+
+From the repository root, run `search` against the saved plain-text indexes from the overlap and hybrid experiment. The command returns up to three ranked excerpts with paper IDs, 1-based PDF pages, and chunk IDs. It runs without a generation server or API credentials.
+
+```bash
+uv run python -m researchrag.cli search \
+  --question "What normalization does Nemotron 3 Super switch to in Stage 2 of supervised fine-tuning, and why?" \
+  --mode hybrid
+```
+
+| Mode | Ranking |
+| --- | --- |
+| `dense` | Embedding similarity in Chroma |
+| `bm25` | BM25 keyword relevance |
+| `hybrid` | Reciprocal rank fusion of dense and BM25 results |
+| `reranked` (default) | Hybrid candidates reranked by the MiniLM cross-encoder |
+
 ## Run the grounded-answer CLI
 
 Use the same plain-text Chroma and BM25 indexes as the notebook. From the repository root, run the command below with your llama.cpp server's `/v1` URL and the model ID it serves.
@@ -163,7 +180,7 @@ The CLI runs hybrid retrieval and MiniLM reranking, then sends the top three pas
 src/researchrag/ingest.py                 # PDF page extraction and chunking
 src/researchrag/retrieval.py              # Shared search, reranking, and collection validation
 src/researchrag/answering.py              # Prompt construction and citation validation
-src/researchrag/cli.py                    # Grounded-answer command
+src/researchrag/cli.py                    # Search and grounded-answer commands
 experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
 experiment/03_recursive_chuking.ipynb       # Markdown chunking comparison
@@ -178,7 +195,7 @@ data/                                   # Local PDFs and Chroma and BM25 indexes
 
 ## Next steps
 
-- Add ingest, search, and evaluation commands and expand offline test coverage.
+- Add ingest and evaluation commands and expand offline test coverage.
 - Validate that Chroma and BM25 use the same corpus snapshot before retrieval.
 - Expand the held-out set and report Recall@5 and p50/p95 retrieval latency across retrieval methods.
 - Add optional Hermes integration using the shared retrieval pipeline.
