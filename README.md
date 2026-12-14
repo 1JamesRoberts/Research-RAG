@@ -4,7 +4,7 @@ A Python learning project for searching scientific papers and building answers w
 
 ## Current progress
 
-The notebooks build the indexes and compare dense, BM25, and hybrid retrieval. A Markdown experiment compares three ways of chunking the same pages for dense retrieval. The standalone benchmark also compares cross-encoder reranking. The `answer` CLI and grounded-answer notebook use a llama.cpp model to answer questions with citations to reranked passages.
+The notebooks build the indexes and compare dense, BM25, and hybrid retrieval. A Markdown experiment compares three ways of chunking the same pages for dense retrieval. The `evaluate` command also compares cross-encoder reranking. The `answer` command and grounded-answer notebook use a llama.cpp model to answer questions with citations to reranked passages.
 
 - **PyMuPDF** to extract text with PDF page numbers.
 - **150-word chunks** that stay within PDF pages. The initial baseline uses no overlap, and the retrieval comparison uses 30 words of overlap.
@@ -59,15 +59,15 @@ The experiment creates a separate Chroma collection, `overlap_150_30`, and build
 
 The notebook saves the BM25 index and its ordered `chunk_ids.json` together under `data/bm25/bm25_overlap_150_30/`. BM25 and hybrid search can reuse those files and fetch passages from the existing Chroma collection without extracting the PDFs or rebuilding the chunk list. Rebuild the saved index and ID list together when the corpus, chunking, or tokenizer changes.
 
-## Run the standalone benchmark
+## Run the retrieval benchmark
 
 Once the notebooks have saved the overlap Chroma collection and BM25 index, run this from the project root:
 
 ```bash
-uv run python experiment/run_benchmark.py
+uv run python -m researchrag.cli evaluate
 ```
 
-The script loads the saved indexes, prints per-question results, and reports Hits@3 and MRR@10. Pass `--latency` to also report latency percentiles. All four methods search the same 254 chunks with 30 words of overlap. Hits@3 counts questions whose first three results contain a full-evidence chunk. MRR@10 averages the reciprocal of the first full-evidence rank, with zero for questions that miss the top ten.
+The command defaults to the development split. It loads the saved indexes, prints per-question results, and reports Hits@3 and MRR@10. Pass `--latency` to also report latency percentiles. All four methods search the same 254 chunks with 30 words of overlap. Hits@3 counts questions whose first three results contain a full-evidence chunk. MRR@10 averages the reciprocal of the first full-evidence rank, with zero for questions that miss the top ten.
 
 Hybrid takes up to 10 candidates each from dense retrieval and BM25, then fuses their rankings with RRF (`k=60`). The benchmark keeps up to 20 unique fused candidates (`HYBRID_POOL_K = 20`) and scores the full pool with MiniLM before evaluating the reranked output. The Hits@3 cutoff and fused pool depth are set in [experiment/config.py](experiment/config.py).
 
@@ -85,14 +85,14 @@ For `dev-10`, either PDF page 18 or 19 supplies the evidence. The page 19 passag
 Run the five new questions, labeled directly from the same two PDFs, with the same retrieval settings:
 
 ```bash
-uv run python experiment/run_benchmark.py --split held-out
+uv run python -m researchrag.cli evaluate --split held-out
 ```
 
 Reranking placed the evidence first for four of the five held-out questions. All four methods missed `held-out-05` within the top ten. It asks about the sequence lengths and motivation in Nemotron 3 Super's long-context training. Each latency category has 25 measured samples on this split when run with `--latency`.
 
 ### Retrieval latency
 
-The benchmark loads the models and indexes before timing, then runs one warm-up pass and five measured passes (`REPEAT = 5`). Each stage has 55 per-query samples across the 11 development questions. Combined latency sums hybrid retrieval and reranking for each query before computing the median (p50) and 95th percentile (p95). The script prints the embedding device, reranker device, and PyTorch thread count.
+The benchmark loads the models and indexes before timing, then runs one warm-up pass and five measured passes (`REPEAT = 5`). Each stage has 55 per-query samples across the 11 development questions. Combined latency sums hybrid retrieval and reranking for each query before computing the median (p50) and 95th percentile (p95). The command prints the embedding device, reranker device, and PyTorch thread count.
 
 | Run | Timed stage | p50 (ms) | p95 (ms) |
 | --- | --- | ---: | ---: |
@@ -180,7 +180,8 @@ The CLI runs hybrid retrieval and MiniLM reranking, then sends the top three pas
 src/researchrag/ingest.py                 # PDF page extraction and chunking
 src/researchrag/retrieval.py              # Shared search, reranking, and collection validation
 src/researchrag/answering.py              # Prompt construction and citation validation
-src/researchrag/cli.py                    # Search and grounded-answer commands
+src/researchrag/cli.py                    # Search, grounded-answer, and evaluation commands
+src/researchrag/evaluation.py             # Shared retrieval benchmark runner
 experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
 experiment/03_recursive_chuking.ipynb       # Markdown chunking comparison
@@ -195,7 +196,7 @@ data/                                   # Local PDFs and Chroma and BM25 indexes
 
 ## Next steps
 
-- Add ingest and evaluation commands and expand offline test coverage.
+- Add an ingest command and expand offline test coverage.
 - Validate that Chroma and BM25 use the same corpus snapshot before retrieval.
 - Expand the held-out set and report Recall@5 and p50/p95 retrieval latency across retrieval methods.
 - Add optional Hermes integration using the shared retrieval pipeline.

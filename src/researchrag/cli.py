@@ -24,8 +24,19 @@ search_parser = sub_parsers.add_parser("search")
 search_parser.add_argument("-q", "--question", required = True, help = "A question to search")
 search_parser.add_argument("-m", "--mode", choices = ["dense", "bm25", "hybrid", "reranked"], default = "reranked")
 
+eval_parser = sub_parsers.add_parser("evaluate")
+eval_parser.add_argument("--split", choices=("dev", "held-out"), default="dev")
+eval_parser.add_argument("--latency", action="store_true")
+
+
 def main():
     args = parser.parse_args()
+
+    if args.command == "evaluate":
+        from researchrag.evaluation import run_evaluation
+        run_evaluation(split = args.split, latency = args.latency)
+        return
+            
 
     question = args.question
 
@@ -35,9 +46,9 @@ def main():
 
     if args.command == "search" and args.mode == "dense":
         embedding_model = SentenceTransformer(EMBEDDING_MODEL)
-        hits = search_chroma(query = question, model = embedding_model, 
+        dense_hits = search_chroma(query = question, model = embedding_model, 
                              collection = collection, top_k = 3)
-        display_retrieval(hits)
+        display_retrieval(dense_hits)
         return
 
     bm25_path = db_path/"bm25"/"bm25_overlap_150_30"
@@ -46,22 +57,22 @@ def main():
         chunk_ids = json.load(file)
 
     if args.command == "search" and args.mode == "bm25":
-        hits = search_bm25(query = question, retriever = bm25_retriever,
+        bm25_hits = search_bm25(query = question, retriever = bm25_retriever,
                            chunk_ids = chunk_ids, collection = collection, top_k = 3)
-        display_retrieval(hits)
+        display_retrieval(bm25_hits)
         return
 
     embedding_model = SentenceTransformer(EMBEDDING_MODEL)
 
     if args.command == "search" and args.mode == "hybrid":
-        hits = search_hybrid(query = question, 
+        hybrid_hits = search_hybrid(query = question, 
                             model = embedding_model,
                             collection = collection,
                             bm25_retriever = bm25_retriever,
                             chunk_ids = chunk_ids,
                             candidate_k = 10,
                             top_k = 3)
-        display_retrieval(hits)
+        display_retrieval(hybrid_hits)
         return
     
     if args.command == "answer" or args.mode == "reranked":
@@ -74,15 +85,18 @@ def main():
                                         candidate_k = 10,
                                         top_k = 20)
     
-        hits = rerank_hits(query = question,
+        reranked_hits = rerank_hits(query = question,
                                     hits = hybrid_hits,
                                     reranker = reranker,
                                     top_k = 3)
 
     if args.command == "search":
-        display_retrieval(hits)
+        display_retrieval(reranked_hits)
         return
-    passages = build_passages(hits)
+
+
+
+    passages = build_passages(reranked_hits)
 
     openai_client = OpenAI(base_url = args.base_url, api_key = "not-needed")
 
@@ -102,5 +116,7 @@ def main():
     print(f"\n Answer: {answer}")
     display_citations(citations = citations)
 
+
+    
 if __name__ == "__main__":
     main()
