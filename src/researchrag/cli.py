@@ -4,6 +4,7 @@ import json
 from researchrag.retrieval import search_hybrid, rerank_hits, display_retrieval, search_chroma, search_bm25
 from researchrag.config import EMBEDDING_MODEL, RERANKER
 from researchrag.answering import build_passages, get_answer, display_citations
+from researchrag.ingest import build_index
 from pathlib import Path
 from sentence_transformers import SentenceTransformer, CrossEncoder
 from bm25s import BM25
@@ -28,9 +29,24 @@ eval_parser = sub_parsers.add_parser("evaluate")
 eval_parser.add_argument("--split", choices=("dev", "held-out"), default="dev")
 eval_parser.add_argument("--latency", action="store_true")
 
+ingest_parser = sub_parsers.add_parser("ingest")
+ingest_parser.add_argument("--file-path", required = True)
+ingest_parser.add_argument("--db-path", default = Path(__file__).resolve().parents[2] / 'data')
+ingest_parser.add_argument("--chunk-size", default = 150, type = int)
+ingest_parser.add_argument("--chunk-method", choices=["fix", "recursive"], default="fix")
+ingest_parser.add_argument("--overlap", default = 0, type = int)
+ingest_parser.add_argument("--collection", required = True)
+ingest_parser.add_argument("--version", default = "1")
 
 def main():
     args = parser.parse_args()
+
+    if args.command == "ingest":
+        build_index(file_path = args.file_path, db_path = args.db_path,
+        collection_name = args.collection, chunk_method = args.chunk_method,
+        chunk_size = args.chunk_size, overlap = args.overlap,
+        embedding_model = EMBEDDING_MODEL, version = args.version)
+        return
 
     if args.command == "evaluate":
         from researchrag.evaluation import run_evaluation

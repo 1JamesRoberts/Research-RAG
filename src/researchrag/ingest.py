@@ -4,8 +4,11 @@ import re
 import json
 from pathlib import Path
 from researchrag.retrieval import validate_collection, tokenize
-from chromadb.api.models.Collection import Collection
+from researchrag.config import EMBEDDING_MODEL
+from chromadb import Collection, PersistentClient
 from bm25s import BM25
+from sentence_transformers import SentenceTransformer
+from typing import Literal
 
 def extract_pages(path: Path) -> list[dict]:
     
@@ -197,3 +200,44 @@ def rebuild_bm25_index(collection: Collection, output_dir: Path):
     bm25.save(output_dir)
     with open(f"{output_dir}/chunk_ids.json", "w", encoding="utf-8") as file:
         json.dump(chunk_id_list, file)
+
+def build_index(file_path: str, db_path: str, collection_name: str, 
+                chunk_method: Literal["fix", "recursive"], chunk_size: int, 
+                overlap: int, embedding_model: SentenceTransformer = EMBEDDING_MODEL, 
+                version: str = "1"):
+    
+    file_path = Path(file_path)
+    database_dir = Path(db_path)
+    bm25_path=  database_dir / 'bm25' / f'bm25_{collection_name}'
+    embedding_model = SentenceTransformer(EMBEDDING_MODEL)
+
+    client = PersistentClient(database_dir)
+    collection = client.get_or_create_collection(collection_name, metadata={
+                                                        'hnsw:space': 'cosine',
+                                                        'embedding_model': EMBEDDING_MODEL,
+                                                        'words_per_chunk': chunk_size,
+                                                        'overlap_words': overlap,
+                                                        'pipeline_version': version
+                                                    })
+    if chunk_method == 'fix':
+        pages = extract_pages(path = file_path)
+        chunks = chunk_pages(pages, words_per_chunks = chunk_size, overlap_words = overlap)
+    else:
+        pages = extract_markdown_pages(pdf_path = file_path)
+        chunks = recursive_chunk_pages(pages, words_per_chunks = chunk_size, overlap_words = overlap)
+
+    embeddings = embedding_model.encode([chunk['text'] for chunk in chunks])
+
+
+    upsert_paper(collection = collection, paper_id = file_path.stem, chunks = chunks,
+                embeddings = embeddings, expected_metadata = {
+                                                            "embedding_model": EMBEDDING_MODEL,
+                                                            "words_per_chunk": chunk_size,
+                                                            "overlap_words": overlap,
+                                                            "pipeline_version": version,
+                                                            })
+
+
+    rebuild_bm25_index(collection = collection, output_dir = bm25_path)
+
+    print(f"{file_path.stem} has been added to chroma ({collection_name}) and bm25 (bm25_{collection_name})")
