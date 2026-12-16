@@ -10,18 +10,20 @@ from sentence_transformers import SentenceTransformer, CrossEncoder
 from bm25s import BM25
 from statistics import median, quantiles
 
-def run_evaluation(split: str, latency: bool):
-    data_dir = Path(__file__).resolve().parents[2] / 'data'
-    bm25_dir = data_dir / 'bm25' / 'bm25_overlap_150_30'
+def run_evaluation(split: str, latency: bool, collection_name: str, 
+                   db_path: Path | str = Path(__file__).resolve().parents[1] / 'data',
+                   evidence_format: str = "plain"):
+    db_path = Path(db_path)
+    bm25_dir = db_path / 'bm25' / f'bm25_{collection_name}'
 
     embedding_model = SentenceTransformer(EMBEDDING_MODEL)
     reranker = CrossEncoder(RERANKER)
-    client = chromadb.PersistentClient(str(data_dir))
-    collection = client.get_collection('overlap_150_30')
+    client = chromadb.PersistentClient(db_path)
+    collection = client.get_collection(collection_name)
     bm25_retriever = BM25.load(bm25_dir)
 
-    with open (f'{str(bm25_dir)}/chunk_ids.json') as f:
-        chunk_ids = json.load(f)
+    with open (bm25_dir / "chunk_ids.json") as file:
+        chunk_ids = json.load(file)
 
     cases = benchmark if split == "dev" else held_out_benchmark
     hybrid_ms = []
@@ -76,15 +78,15 @@ def run_evaluation(split: str, latency: bool):
                                 top_k = 10)
             rerank_end_time = time.perf_counter()
 
-            bm25_hit = has_full_evidence(bm25[:EVAL_K], case)
-            dense_hit = has_full_evidence(dense[:EVAL_K], case)
-            hybrid_hit = has_full_evidence(hybrid[:EVAL_K], case)
-            reranked_hit = has_full_evidence(reranked[:EVAL_K], case)
+            bm25_hit = has_full_evidence(bm25[:EVAL_K], case, evidence_format = evidence_format)
+            dense_hit = has_full_evidence(dense[:EVAL_K], case, evidence_format = evidence_format)
+            hybrid_hit = has_full_evidence(hybrid[:EVAL_K], case, evidence_format = evidence_format)
+            reranked_hit = has_full_evidence(reranked[:EVAL_K], case, evidence_format = evidence_format)
 
-            bm25_rank = first_evidence_rank(bm25, case)
-            dense_rank = first_evidence_rank(dense, case)
-            hybrid_rank = first_evidence_rank(hybrid, case)
-            reranked_rank = first_evidence_rank(reranked, case)
+            bm25_rank = first_evidence_rank(bm25, case, evidence_format = evidence_format)
+            dense_rank = first_evidence_rank(dense, case, evidence_format = evidence_format)
+            hybrid_rank = first_evidence_rank(hybrid, case, evidence_format = evidence_format)
+            reranked_rank = first_evidence_rank(reranked, case, evidence_format = evidence_format)
 
             bm25_mrr += (1 / bm25_rank if bm25_rank else 0)
             dense_mrr += (1 / dense_rank if dense_rank else 0)

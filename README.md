@@ -141,6 +141,25 @@ Start a [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/too
 2. The model answers from those passages. The citation check resolves the cited IDs to their sources and flags IDs absent from the supplied passages. In the saved run, the answer explains how per-conversation normalization reduces the influence of long outputs. `P1` resolves to Nemotron 3 Super PDF page 19, and `P2` resolves to page 18. Read the cited text to check that it supports the corresponding claim.
 3. The abstention check asks for GPT-4's training cost in USD using the same passages. In the saved run, the model said the evidence was insufficient and gave no dollar estimate.
 
+## Ingest and search a PDF
+
+From the repository root, build a separate Chroma collection and its matching BM25 index from one PDF. This example uses the Attention Is All You Need PDF from setup and saves its indexes under `data/indexes/attention/`.
+
+```bash
+uv run python -m researchrag.cli ingest \
+  --file-path data/papers/attention_is_all_you_need.pdf \
+  --db-path data/indexes/attention \
+  --collection attention-demo
+
+uv run python -m researchrag.cli search \
+  --question "How does scaled dot-product attention compute attention weights?" \
+  --mode hybrid \
+  --db-path data/indexes/attention \
+  --collection attention-demo
+```
+
+Use the same `--db-path` and `--collection` for both commands. Ingestion uses page-local, 150-word chunks with zero overlap by default. Running the ingest command again for the same PDF and settings keeps the same chunk IDs. To run `answer` against this index, pass it the same two options.
+
 ## Search from the CLI
 
 From the repository root, run `search` against the saved plain-text indexes from the overlap and hybrid experiment. The command returns up to three ranked excerpts with paper IDs, 1-based PDF pages, and chunk IDs. It runs without a generation server or API credentials.
@@ -177,16 +196,16 @@ The CLI runs hybrid retrieval and MiniLM reranking, then sends the top three pas
 ## Project layout
 
 ```text
-src/researchrag/ingest.py                 # PDF page extraction and chunking
+src/researchrag/ingest.py                 # PDF extraction, chunking, and index updates
 src/researchrag/retrieval.py              # Shared search, reranking, and collection validation
 src/researchrag/answering.py              # Prompt construction and citation validation
-src/researchrag/cli.py                    # Search, grounded-answer, and evaluation commands
+src/researchrag/cli.py                    # Ingest, search, answer, and evaluate commands
 src/researchrag/evaluation.py             # Shared retrieval benchmark runner
 experiment/01_dense-baseline experiment.ipynb
 experiment/02_overlap+hybrid search experiment.ipynb
 experiment/03_recursive_chuking.ipynb       # Markdown chunking comparison
 experiment/04_call_LLM.ipynb                # Grounded answers, page citations, and abstention
-experiment/build_indexes.py                # Build or update a Chroma collection
+experiment/build_indexes.py                # Standalone Chroma and BM25 index builder
 experiment/run_benchmark.py               # Standalone retrieval benchmark
 experiment/config.py                      # Model IDs and benchmark cutoffs
 experiment/test_benchmark.py              # Development and held-out questions and evidence spans
@@ -196,7 +215,7 @@ data/                                   # Local PDFs and Chroma and BM25 indexes
 
 ## Next steps
 
-- Add an ingest command and expand offline test coverage.
+- Expand offline test coverage for ingestion and retrieval.
 - Validate that Chroma and BM25 use the same corpus snapshot before retrieval.
 - Expand the held-out set and report Recall@5 and p50/p95 retrieval latency across retrieval methods.
 - Add optional Hermes integration using the shared retrieval pipeline.

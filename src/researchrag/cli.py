@@ -20,14 +20,21 @@ answer_parser = sub_parsers.add_parser("answer")
 answer_parser.add_argument("-q", "--question", required = True, help = "A question to ask")
 answer_parser.add_argument("--base-url", default = "http://100.66.199.48:8080/v1")
 answer_parser.add_argument("--model", default = "qwen4-35b-a3b-q4-k-m")
+answer_parser.add_argument("--db-path", default = Path(__file__).resolve().parents[2] / 'data')
+answer_parser.add_argument("--collection", default = "overlap_150_30")
 
 search_parser = sub_parsers.add_parser("search")
 search_parser.add_argument("-q", "--question", required = True, help = "A question to search")
 search_parser.add_argument("-m", "--mode", choices = ["dense", "bm25", "hybrid", "reranked"], default = "reranked")
+search_parser.add_argument("--db-path", default = Path(__file__).resolve().parents[2] / 'data')
+search_parser.add_argument("--collection", default = "overlap_150_30")
 
 eval_parser = sub_parsers.add_parser("evaluate")
 eval_parser.add_argument("--split", choices=("dev", "held-out"), default="dev")
 eval_parser.add_argument("--latency", action="store_true")
+eval_parser.add_argument("--db-path", default = Path(__file__).resolve().parents[2] / 'data')
+eval_parser.add_argument("--collection", default = "overlap_150_30")
+eval_parser.add_argument("--evidence-format", choices = ["plain", "markdown"], default = "plain")
 
 ingest_parser = sub_parsers.add_parser("ingest")
 ingest_parser.add_argument("--file-path", required = True)
@@ -50,15 +57,18 @@ def main():
 
     if args.command == "evaluate":
         from researchrag.evaluation import run_evaluation
-        run_evaluation(split = args.split, latency = args.latency)
+        run_evaluation(split = args.split, latency = args.latency, 
+                       collection_name = args.collection, db_path = args.db_path,
+                       evidence_format = args.evidence_format)
         return
             
 
     question = args.question
+    db_path = Path(args.db_path)
+    collection_name =args.collection
 
-    db_path = Path(__file__).parents[2] / "data"
     chroma_client = chromadb.PersistentClient(db_path)
-    collection = chroma_client.get_collection("overlap_150_30")
+    collection = chroma_client.get_collection(collection_name)
 
     if args.command == "search" and args.mode == "dense":
         embedding_model = SentenceTransformer(EMBEDDING_MODEL)
@@ -67,7 +77,7 @@ def main():
         display_retrieval(dense_hits)
         return
 
-    bm25_path = db_path/"bm25"/"bm25_overlap_150_30"
+    bm25_path = db_path/"bm25"/f"bm25_{collection_name}"
     bm25_retriever = BM25.load(bm25_path)
     with open(bm25_path/"chunk_ids.json") as file:
         chunk_ids = json.load(file)

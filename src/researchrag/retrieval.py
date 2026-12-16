@@ -32,11 +32,7 @@ def search_chroma(query: str, model: SentenceTransformer, collection: Collection
                 "score": float(1 - hits['distances'][0][i]),
                 "text": hits['documents'][0][i],
                 "metadata": {
-                    "paper_id": hits['metadatas'][0][i]['paper_id'],
-                    "source_sha256": hits['metadatas'][0][i]['source_sha256'],
-                    "page": hits['metadatas'][0][i]['page'],
-                    "start_word": hits['metadatas'][0][i]['start_word'],
-                    "end_word": hits['metadatas'][0][i]['end_word']
+                    **hits['metadatas'][0][i]
                 }} 
             for i in range(len(hits["ids"][0]))]
 
@@ -46,12 +42,14 @@ def tokenize(text:str):
     text = text.lower()
     return re.findall(r"\w+", text)
 
-def search_bm25(query: str, retriever: BM25, chunk_ids: list, collection: Collection, top_k: int = 3):
+def search_bm25(query: str, retriever: BM25, chunk_ids: list, collection: Collection, top_k: int = 3) -> list[dict[str, str | float |dict]]:
     if len(query.strip()) < 1:
         raise ValueError("Query must not be blank")
     if top_k < 1:
         raise ValueError("top_k must be at least 1")
-    
+    if len(chunk_ids) < 1:
+        return []
+    top_k = min(top_k, len(chunk_ids))
     results = retriever.retrieve([tokenize(query)], k = top_k)
     ranked_ids = [(chunk_ids[idx], score) for idx, score in zip(results.documents[0], results.scores[0]) if score > 0]
 
