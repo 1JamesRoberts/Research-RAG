@@ -202,8 +202,8 @@ def rebuild_bm25_index(collection: Collection, output_dir: Path):
         json.dump(chunk_id_list, file)
 
 def build_index(file_path: str, db_path: str, collection_name: str, 
-                chunk_method: Literal["fix", "recursive"], chunk_size: int, 
-                overlap: int, embedding_model: SentenceTransformer = EMBEDDING_MODEL, 
+                chunk_method: Literal["fix", "recursive"], text_format: Literal["plain", "markdown"] | None = None,
+                chunk_size: int = 150, overlap: int = 0, embedding_model: SentenceTransformer = EMBEDDING_MODEL, 
                 version: str = "1"):
     
     file_path = Path(file_path)
@@ -219,11 +219,14 @@ def build_index(file_path: str, db_path: str, collection_name: str,
                                                         'overlap_words': overlap,
                                                         'pipeline_version': version
                                                     })
+    if not text_format:
+        if chunk_method == 'fix': text_format = 'plain'
+        else: text_format = 'markdown'
+    elif text_format == 'plain': pages = extract_pages(path = file_path)
+    elif text_format == 'markdown': pages = extract_markdown_pages(pdf_path = file_path)
     if chunk_method == 'fix':
-        pages = extract_pages(path = file_path)
         chunks = chunk_pages(pages, words_per_chunks = chunk_size, overlap_words = overlap)
     else:
-        pages = extract_markdown_pages(pdf_path = file_path)
         chunks = recursive_chunk_pages(pages, words_per_chunks = chunk_size, overlap_words = overlap)
 
     embeddings = embedding_model.encode([chunk['text'] for chunk in chunks])

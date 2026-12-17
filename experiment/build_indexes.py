@@ -14,10 +14,12 @@ def main():
     parser.add_argument("--overlap", default = 0, type = int)
     parser.add_argument("--collection", required = True)
     parser.add_argument("--version", default = "1")
+    parser.add_argument("--text-format", choices=["plain", "markdown"], default = "plain")
     args = parser.parse_args()
 
     build_index(file_path = args.file_path, db_path = args.db_path,
                 collection_name = args.collection, chunk_method = args.chunk_method,
+                text_format = args.text_format,
                 chunk_size = args.chunk_size, overlap = args.overlap,
                 embedding_model = EMBEDDING_MODEL, version = args.version)
 

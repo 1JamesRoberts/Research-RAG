@@ -10,9 +10,52 @@ from sentence_transformers import SentenceTransformer, CrossEncoder
 from bm25s import BM25
 from statistics import median, quantiles
 
+
+def _load_benchmark_cases(
+    path: Path, split: str, evidence_format: str
+) -> tuple[list[dict], int]:
+    with path.open(encoding="utf-8") as file:
+        dataset = json.load(file)
+    if not isinstance(dataset, dict) or not isinstance(dataset.get(split), list):
+        raise ValueError(f"{path}: expected a list of benchmark cases for split {split!r}")
+
+    span_key = {"plain": "evidence_spans", "markdown": "markdown_spans"}[evidence_format]
+    cases = []
+    seen_ids = set()
+    unanswerable = 0
+    for row in dataset[split]:
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("id"), str)
+            or not isinstance(row.get("question"), str)
+            or not row["question"].strip()
+        ):
+            raise ValueError(f"{path}: each case in {split!r} needs an ID and a nonblank question")
+        case_id = row["id"]
+        if case_id in seen_ids:
+            raise ValueError(f"{path}: duplicate case ID {case_id!r} in {split!r}")
+        seen_ids.add(case_id)
+        if row.get("answerable", True) is False:
+            unanswerable += 1
+            continue
+        if not row.get("paper_id") or not row.get(span_key) or not row.get("evidence_pages"):
+            raise ValueError(f"{path}: case {case_id!r} needs a paper ID, evidence pages, and {span_key}")
+        cases.append(row)
+    if not cases:
+        raise ValueError(f"{path}: split {split!r} has no cases with labeled evidence")
+    return cases, unanswerable
+
+
 def run_evaluation(split: str, latency: bool, collection_name: str, 
                    db_path: Path | str = Path(__file__).resolve().parents[1] / 'data',
-                   evidence_format: str = "plain"):
+                   evidence_format: str = "plain",
+                   benchmark_file: Path | None = None):
+    if benchmark_file is None:
+        cases = benchmark if split == "dev" else held_out_benchmark
+        unanswerable = 0
+    else:
+        cases, unanswerable = _load_benchmark_cases(benchmark_file, split, evidence_format)
+
     db_path = Path(db_path)
     bm25_dir = db_path / 'bm25' / f'bm25_{collection_name}'
 
@@ -25,12 +68,14 @@ def run_evaluation(split: str, latency: bool, collection_name: str,
     with open (bm25_dir / "chunk_ids.json") as file:
         chunk_ids = json.load(file)
 
-    cases = benchmark if split == "dev" else held_out_benchmark
     hybrid_ms = []
     rerank_ms = []
     combined_ms = []
 
     print(f"\n\nSplit: {split} ({len(cases)} questions)")
+    if benchmark_file is not None:
+        print(f"Benchmark file: {benchmark_file}")
+        print(f"Unanswerable cases reserved for abstention evaluation: {unanswerable}")
     print("Embedding device:", embedding_model.device)
     print("Reranker device:", reranker.device)
     print("PyTorch threads:", torch.get_num_threads())
@@ -113,6 +158,8 @@ def run_evaluation(split: str, latency: bool, collection_name: str,
                 print(f'Evidence Page: {case['evidence_pages']}')
                 print(f'Question: {case['question']}\n')
                 print(f'Results: bm25: {bm25_hit} | dense: {dense_hit} | hybrid: {hybrid_hit} | reranked: {reranked_hit}')
+                if benchmark_file is not None:
+                    print(f"First evidence rank @10: bm25: {bm25_rank} | dense: {dense_rank} | hybrid: {hybrid_rank} | reranked: {reranked_rank}")
 
 
     print(f'\n\nOverall hit@{EVAL_K}: bm25: {bm25_hits}/{len(cases)} | dense: {dense_hits}/{len(cases)} | hybrid: {hybrid_hits}/{len(cases)} | reranked: {reranked_hits}/{len(cases)}')

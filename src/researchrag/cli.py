@@ -35,6 +35,7 @@ eval_parser.add_argument("--latency", action="store_true")
 eval_parser.add_argument("--db-path", default = Path(__file__).resolve().parents[2] / 'data')
 eval_parser.add_argument("--collection", default = "overlap_150_30")
 eval_parser.add_argument("--evidence-format", choices = ["plain", "markdown"], default = "plain")
+eval_parser.add_argument("--benchmark-file", type=Path, help="JSON file with dev and held-out question lists")
 
 ingest_parser = sub_parsers.add_parser("ingest")
 ingest_parser.add_argument("--file-path", required = True)
@@ -44,22 +45,28 @@ ingest_parser.add_argument("--chunk-method", choices=["fix", "recursive"], defau
 ingest_parser.add_argument("--overlap", default = 0, type = int)
 ingest_parser.add_argument("--collection", required = True)
 ingest_parser.add_argument("--version", default = "1")
+ingest_parser.add_argument("--text-format", choices=["plain", "markdown"])
 
 def main():
     args = parser.parse_args()
 
     if args.command == "ingest":
+        if args.text_format:
+            text_format = args.text_format
+        else:
+            if args.chunk_method == "fix": text_format = "plain"
+            else: text_format = "markdown"
         build_index(file_path = args.file_path, db_path = args.db_path,
         collection_name = args.collection, chunk_method = args.chunk_method,
-        chunk_size = args.chunk_size, overlap = args.overlap,
-        embedding_model = EMBEDDING_MODEL, version = args.version)
+        text_format = text_format, chunk_size = args.chunk_size, 
+        overlap = args.overlap, embedding_model = EMBEDDING_MODEL, version = args.version)
         return
 
     if args.command == "evaluate":
         from researchrag.evaluation import run_evaluation
         run_evaluation(split = args.split, latency = args.latency, 
                        collection_name = args.collection, db_path = args.db_path,
-                       evidence_format = args.evidence_format)
+                       evidence_format = args.evidence_format, benchmark_file=args.benchmark_file)
         return
             
 

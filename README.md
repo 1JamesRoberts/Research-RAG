@@ -101,6 +101,54 @@ The benchmark loads the models and indexes before timing, then runs one warm-up 
 | CPU, 4 PyTorch threads | Hybrid + reranking | 247.55 | 386.29 |
 | Local MPS run | Hybrid + reranking | 89.36 | 128.19 |
 
+### Benchmark the 13-paper corpus
+
+The local benchmark at `data/benchmark/research-papers-v1.json` compares retrieval over a fixed corpus of 13 papers. The file records the source PDFs and their SHA-256 checksums, along with standalone questions, reference answers, 1-based PDF pages, and evidence word spans. Each paper contributes one development question and one held-out question. Each split also has one abstention case for answer evaluation.
+
+From the repository root, run the development split against the matching Chroma and BM25 indexes:
+
+```bash
+uv run python -m researchrag.cli evaluate \
+  --benchmark-file data/benchmark/research-papers-v1.json \
+  --db-path data/indexes/research-papers-v1 \
+  --collection research_papers_v1 \
+  --split dev
+```
+
+Use `--split held-out` for reporting after tuning on the development questions. The evaluator prints each method's first evidence rank and scores the 13 answerable questions in the selected split. The abstention case has no evidence rank and is reserved for answer evaluation. To reproduce the index, ingest the 13 PDFs listed in the benchmark file using fixed 150-word chunks with 30 words of overlap.
+
+#### Held-out results for v1.1
+
+The December 17, 2026 run used `research_papers_v1` with `--split held-out --latency`. Retrieval scores cover 13 answerable questions. Each timed stage has 65 samples from five measured passes over those questions.
+
+| Retrieval method | Hits@3 | MRR@10 |
+| --- | ---: | ---: |
+| BM25 | 9/13 | 0.6846 |
+| Dense | 9/13 | 0.5538 |
+| Hybrid | 10/13 | 0.6585 |
+| Hybrid + MiniLM | 10/13 | 0.5841 |
+
+| Timed stage | Samples | p50 (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Hybrid retrieval | 65 | 9.21 | 14.01 |
+| MiniLM reranking | 65 | 83.86 | 124.73 |
+| Hybrid + MiniLM | 65 | 94.58 | 133.61 |
+
+BM25 led on MRR@10. Adding MiniLM to hybrid retrieval yielded the same 10 top-three hits, lowered MRR@10 by 0.0745, and added 85.37 ms to median latency.
+
+#### Held-out latency comparison for v1.2
+
+On December 17, 2026, the two configurations ran sequentially on ARM64 macOS with CPU inference and four PyTorch threads. Both used the same 13 papers, 13 scored questions, and plain-text evidence labels. Each run warmed up once, then collected 65 timing samples per stage over five measured passes.
+
+| Configuration | Hits@3 | MRR@10 | p50 (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed windows + hybrid | 10/13 | 0.6585 | 13.39 | 16.53 |
+| Plain-text recursive + hybrid + MiniLM | 11/13 | 0.6930 | 296.00 | 463.91 |
+
+Plain-text recursive chunking with MiniLM retrieved top-three evidence for one more question and added 282.61 ms to median retrieval latency. The fixed-window row times hybrid search. The recursive row includes hybrid search and reranking.
+
+To reproduce the run, use the benchmark command above with `--split held-out --latency --evidence-format plain`. For the recursive run, set `--db-path data/indexes/research-papers-recursive-v1` and `--collection research_papers_recursive_v1`. The local report at `data/benchmark/research-papers-v1.2-held-out-latency.txt` records both commands, per-question ranks, and stage timings.
+
 ## Run the Markdown chunking experiment
 
 Open [03_recursive_chuking.ipynb](experiment/03_recursive_chuking.ipynb) in the JupyterLab session launched from `experiment/`. Run the setup and function-definition cells, then run the two cells under **Test** to build and query the five Markdown collections. The evaluation cell reports both splits and prints the first full-evidence rank within the top 10 for each question.
