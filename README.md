@@ -29,7 +29,7 @@ uv pip install -e .
 mkdir -p data/papers
 ```
 
-Add your own copies of the PDFs used by the baseline notebook:
+For the two-paper pilot and notebook examples, place your PDFs at these paths.
 
 ```text
 data/papers/nemotron3super.pdf
@@ -38,150 +38,18 @@ data/papers/attention_is_all_you_need.pdf
 
 PDFs and generated indexes are local. Use papers you are permitted to access and process. The embedding and reranker models download on first use.
 
-## Run the baseline
+## Retrieval benchmarks
 
-Launch JupyterLab from the experiment directory so the notebook's relative paths resolve correctly:
+| Benchmark | Papers | Scored questions | How to run |
+| --- | ---: | --- | --- |
+| [Two-paper pilot](docs/benchmarks.md#two-paper-pilot) | 2 | 11 development, 5 held-out | Run `evaluate` with the default index and built-in questions |
+| [13-paper corpus](docs/benchmarks.md#13-paper-corpus) | 13 | 13 development, 13 held-out | Pass `--benchmark-file` and select the matching index and evidence format |
 
-```bash
-cd experiment
-uv run --with jupyterlab --with ipykernel jupyter lab
-```
-
-Open `01_dense-baseline experiment.ipynb` and run the cells in order. The notebook extracts and chunks both papers, stores embeddings in `data/`, and runs search examples. Its final benchmark section compares the top-three results from Chroma and exhaustive cosine search.
-
-The baseline checks top-three paper and page matches on seven development questions.
-
-## Run the overlap and hybrid experiment
-
-After running the baseline, open `02_overlap+hybrid search experiment.ipynb` in the same JupyterLab session. The experiment looks up the zero-overlap collection as `normal_150`, while the baseline notebook creates it as `collection`. If your index only has `collection`, use that name in both baseline lookup cells of the second notebook. Then run the cells in order.
-
-The experiment creates a separate Chroma collection, `overlap_150_30`, and builds BM25 over the same 254 chunks. It runs the 11 questions in `experiment/test_benchmark.py`. A hit requires one of the top three chunks to match the labeled paper and PDF page and contain the full evidence word range.
-
-The notebook saves the BM25 index and its ordered `chunk_ids.json` together under `data/bm25/bm25_overlap_150_30/`. BM25 and hybrid search can reuse those files and fetch passages from the existing Chroma collection without extracting the PDFs or rebuilding the chunk list. Rebuild the saved index and ID list together when the corpus, chunking, or tokenizer changes.
-
-## Run the retrieval benchmark
-
-Once the notebooks have saved the overlap Chroma collection and BM25 index, run this from the project root:
-
-```bash
-uv run python -m researchrag.cli evaluate
-```
-
-The command defaults to the development split. It loads the saved indexes, prints per-question results, and reports Hits@3 and MRR@10. Pass `--latency` to also report latency percentiles. All four methods search the same 254 chunks with 30 words of overlap. Hits@3 counts questions whose first three results contain a full-evidence chunk. MRR@10 averages the reciprocal of the first full-evidence rank, with zero for questions that miss the top ten.
-
-Hybrid takes up to 10 candidates each from dense retrieval and BM25, then fuses their rankings with RRF (`k=60`). The benchmark keeps up to 20 unique fused candidates (`HYBRID_POOL_K = 20`) and scores the full pool with MiniLM before evaluating the reranked output. The Hits@3 cutoff and fused pool depth are set in [experiment/config.py](experiment/config.py).
-
-| Retrieval method | Dev Hits@3 | Dev MRR@10 | Held-out Hits@3 | Held-out MRR@10 |
-| --- | ---: | ---: | ---: | ---: |
-| Dense | 8/11 | 0.7532 | 4/5 | 0.6000 |
-| BM25 | 10/11 | 0.8409 | 4/5 | 0.6000 |
-| Hybrid RRF | 10/11 | 0.8160 | 4/5 | 0.6000 |
-| Hybrid RRF + MiniLM reranking | 11/11 | 1.0000 | 4/5 | 0.8000 |
-
-For `dev-10`, either PDF page 18 or 19 supplies the evidence. The page 19 passage ranked 7th after fusion and 1st after reranking. The page 18 passage moved from 12th to 2nd. Reranking preserved all 10 existing hybrid hits. In the earlier notebook comparison, dense retrieval without overlap (224 chunks) scored 5/11. These results cover 11 development questions, including five chosen to test chunk boundaries.
-
-### Held-out pilot
-
-Run the five new questions, labeled directly from the same two PDFs, with the same retrieval settings:
-
-```bash
-uv run python -m researchrag.cli evaluate --split held-out
-```
-
-Reranking placed the evidence first for four of the five held-out questions. All four methods missed `held-out-05` within the top ten. It asks about the sequence lengths and motivation in Nemotron 3 Super's long-context training. Each latency category has 25 measured samples on this split when run with `--latency`.
-
-### Retrieval latency
-
-The benchmark loads the models and indexes before timing, then runs one warm-up pass and five measured passes (`REPEAT = 5`). Each stage has 55 per-query samples across the 11 development questions. Combined latency sums hybrid retrieval and reranking for each query before computing the median (p50) and 95th percentile (p95). The command prints the embedding device, reranker device, and PyTorch thread count.
-
-| Run | Timed stage | p50 (ms) | p95 (ms) |
-| --- | --- | ---: | ---: |
-| CPU, 4 PyTorch threads | Hybrid retrieval | 14.00 | 16.60 |
-| CPU, 4 PyTorch threads | Reranking | 231.91 | 372.45 |
-| CPU, 4 PyTorch threads | Hybrid + reranking | 247.55 | 386.29 |
-| Local MPS run | Hybrid + reranking | 89.36 | 128.19 |
-
-### Benchmark the 13-paper corpus
-
-The local benchmark at `data/benchmark/research-papers-v1.json` compares retrieval over a fixed corpus of 13 papers. The file records the source PDFs and their SHA-256 checksums, along with standalone questions, reference answers, 1-based PDF pages, and evidence word spans. Each paper contributes one development question and one held-out question. Each split also has one abstention case for answer evaluation.
-
-From the repository root, run the development split against the matching Chroma and BM25 indexes:
-
-```bash
-uv run python -m researchrag.cli evaluate \
-  --benchmark-file data/benchmark/research-papers-v1.json \
-  --db-path data/indexes/research-papers-v1 \
-  --collection research_papers_v1 \
-  --split dev
-```
-
-Use `--split held-out` for reporting after tuning on the development questions. The evaluator prints each method's first evidence rank and scores the 13 answerable questions in the selected split. The abstention case has no evidence rank and is reserved for answer evaluation. To reproduce the index, ingest the 13 PDFs listed in the benchmark file using fixed 150-word chunks with 30 words of overlap.
-
-#### Held-out results for v1.1
-
-The December 17, 2026 run used `research_papers_v1` with `--split held-out --latency`. Retrieval scores cover 13 answerable questions. Each timed stage has 65 samples from five measured passes over those questions.
-
-| Retrieval method | Hits@3 | MRR@10 |
-| --- | ---: | ---: |
-| BM25 | 9/13 | 0.6846 |
-| Dense | 9/13 | 0.5538 |
-| Hybrid | 10/13 | 0.6585 |
-| Hybrid + MiniLM | 10/13 | 0.5841 |
-
-| Timed stage | Samples | p50 (ms) | p95 (ms) |
-| --- | ---: | ---: | ---: |
-| Hybrid retrieval | 65 | 9.21 | 14.01 |
-| MiniLM reranking | 65 | 83.86 | 124.73 |
-| Hybrid + MiniLM | 65 | 94.58 | 133.61 |
-
-BM25 led on MRR@10. Adding MiniLM to hybrid retrieval yielded the same 10 top-three hits, lowered MRR@10 by 0.0745, and added 85.37 ms to median latency.
-
-#### Held-out latency comparison for v1.2
-
-On December 17, 2026, the two configurations ran sequentially on ARM64 macOS with CPU inference and four PyTorch threads. Both used the same 13 papers, 13 scored questions, and plain-text evidence labels. Each run warmed up once, then collected 65 timing samples per stage over five measured passes.
-
-| Configuration | Hits@3 | MRR@10 | p50 (ms) | p95 (ms) |
-| --- | ---: | ---: | ---: | ---: |
-| Fixed windows + hybrid | 10/13 | 0.6585 | 13.39 | 16.53 |
-| Plain-text recursive + hybrid + MiniLM | 11/13 | 0.6930 | 296.00 | 463.91 |
-
-Plain-text recursive chunking with MiniLM retrieved top-three evidence for one more question and added 282.61 ms to median retrieval latency. The fixed-window row times hybrid search. The recursive row includes hybrid search and reranking.
-
-To reproduce the run, use the benchmark command above with `--split held-out --latency --evidence-format plain`. For the recursive run, set `--db-path data/indexes/research-papers-recursive-v1` and `--collection research_papers_recursive_v1`. The local report at `data/benchmark/research-papers-v1.2-held-out-latency.txt` records both commands, per-question ranks, and stage timings.
-
-## Run the Markdown chunking experiment
-
-Open [03_recursive_chuking.ipynb](experiment/03_recursive_chuking.ipynb) in the JupyterLab session launched from `experiment/`. Run the setup and function-definition cells, then run the two cells under **Test** to build and query the five Markdown collections. The evaluation cell reports both splits and prints the first full-evidence rank within the top 10 for each question.
-
-All runs use Markdown extracted from the same two PDFs, a 150-word limit per chunk, and the same BGE embedding model and cosine search. The evaluator reads the [Markdown evidence spans](experiment/test_benchmark.py) with `evidence_format="markdown"`. In the overlap runs, each new chunk can repeat up to 30 words within its page or heading section, depending on how much room is available.
-
-| Recursive chunking | Overlap | Chunks | Dev Hits@3 | Dev MRR@10 | Held-out Hits@3 | Held-out MRR@10 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Heading-free | 0 | 254 | 10/11 | 0.7727 | 4/5 | 0.7000 |
-| Heading-free | Up to 30 | 301 | 10/11 | 0.8333 | 4/5 | 0.4333 |
-| Enforced heading boundaries | 0 | 287 | 11/11 | 0.8030 | 3/5 | 0.6500 |
-| Enforced heading boundaries | Up to 30 | 320 | 9/11 | 0.7630 | 4/5 | 0.6000 |
-| Optional heading splits | 0 | 256 | 11/11 | 0.9091 | 4/5 | 0.7000 |
-
-The heading-free and enforced runs share the same paragraph, sentence, and word fallback rules. Enforced boundaries prevent chunks from crossing a heading. Optional headings add a heading rule for oversized pieces and allow adjacent pieces to merge across headings.
-
-With zero overlap, optional headings led on development MRR@10 and tied the heading-free baseline on both held-out metrics, with two more indexed chunks. Adding overlap lowered held-out MRR@10 in both tested pairs. The five held-out questions form a pilot. Use fresh questions to compare the heading-free baseline with optional headings.
-
-### Earlier chunking pilot
-
-The initial experiment used zero overlap and compared fixed windows, sentence-recursive chunking, and an earlier heading-aware implementation on the same Markdown pages.
-
-| Markdown chunking | Chunks | Dev Hits@3 | Dev MRR@10 | Held-out Hits@3 | Held-out MRR@10 | Held-out evidence coverage |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Fixed window | 224 | 5/11 | 0.4242 | 3/5 | 0.3333 | 3/5 |
-| Sentence-recursive | 238 | 7/11 | 0.5584 | 3/5 | 0.3667 | 4/5 |
-| Heading-aware | 289 | 11/11 | 0.7879 | 2/5 | 0.5000 | 5/5 |
-
-Hits@3 counts questions with a full-evidence chunk in the first three results. MRR@10 averages the reciprocal of the first full-evidence rank across questions. A rank-4 hit contributes 0.25, and a query without full evidence in the first ten results contributes zero. Evidence coverage counts questions with at least one full-evidence chunk anywhere in the collection.
+The 13-paper benchmark also has one abstention case per split for answer evaluation. Both benchmarks report Hits@3 and MRR@10 across dense, BM25, hybrid, and reranked retrieval. The [benchmark guide](docs/benchmarks.md) has setup instructions, commands, and results for each index, including fixed-window and recursive chunking comparisons.
 
 ## Run the grounded-answer notebook
 
-Open [04_call_LLM.ipynb](experiment/04_call_LLM.ipynb) from JupyterLab launched in `experiment/`. The notebook uses the plain-text `overlap_150_30` Chroma collection under `data/` and the matching BM25 index and ordered `chunk_ids.json` under `data/bm25/bm25_overlap_150_30/`. Build these with the overlap and hybrid experiment above if needed. The notebook should print **254** for both the Chroma chunk count and the BM25 ID count.
+Open [04_call_LLM.ipynb](experiment/04_call_LLM.ipynb) from JupyterLab launched in `experiment/`. The notebook uses the plain-text `overlap_150_30` Chroma collection under `data/` and the matching BM25 index and ordered `chunk_ids.json` under `data/bm25/bm25_overlap_150_30/`. To build them, follow the [two-paper index setup](docs/benchmarks.md#build-the-two-paper-index-in-jupyterlab). The notebook should print **254** for both the Chroma chunk count and the BM25 ID count.
 
 Start a [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) with a chat-capable GGUF model. In the notebook's **Call LLM** cell, configure the OpenAI Python client's base URL to point to your server's `/v1` endpoint and set the model ID to the model served there. Restart the kernel and run all cells.
 
@@ -210,7 +78,7 @@ Use the same `--db-path` and `--collection` for both commands. Ingestion uses pa
 
 ## Search from the CLI
 
-From the repository root, run `search` against the saved plain-text indexes from the overlap and hybrid experiment. The command returns up to three ranked excerpts with paper IDs, 1-based PDF pages, and chunk IDs. It runs without a generation server or API credentials.
+From the repository root, run `search` against the [two-paper pilot's plain-text indexes](docs/benchmarks.md#two-paper-pilot). The command returns up to three ranked excerpts with paper IDs, 1-based PDF pages, and chunk IDs. It runs without a generation server or API credentials.
 
 ```bash
 uv run python -m researchrag.cli search \
@@ -257,6 +125,7 @@ experiment/build_indexes.py                # Standalone Chroma and BM25 index bu
 experiment/run_benchmark.py               # Standalone retrieval benchmark
 experiment/config.py                      # Model IDs and benchmark cutoffs
 experiment/test_benchmark.py              # Development and held-out questions and evidence spans
+docs/benchmarks.md                       # Benchmark setup, commands, and results
 tests/test_answering.py                  # Offline grounded-answer test
 data/                                   # Local PDFs and Chroma and BM25 indexes (ignored)
 ```
